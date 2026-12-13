@@ -3,14 +3,19 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="宝宝辅食">
+    <meta name="theme-color" content="#0d9488">
     <title>宝宝辅食专家</title>
-    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vue@3.5/dist/vue.global.prod.js"></script>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49"></script>
     <style>
         [v-cloak] { display: none; }
         body { -webkit-tap-highlight-color: transparent; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        .safe-bottom { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
         .toast { position: fixed; top: 80px; left: 50%; transform: translateX(-50%); z-index: 999; padding: 8px 20px; border-radius: 12px; font-size: 13px; font-weight: 600; transition: all .3s; pointer-events: none; }
         .toast-success { background: #d1fae5; color: #065f46; }
         .toast-error { background: #fee2e2; color: #991b1b; }
@@ -60,10 +65,13 @@
                 <div class="flex justify-between items-center mb-2 px-1">
                     <h2 class="font-bold text-lg text-slate-700">排期表</h2>
                     <div class="flex items-center gap-2">
-                        <select v-model="menuDayCount" class="text-xs bg-slate-100 border-none rounded-xl px-2 py-2.5 font-bold text-slate-500">
+                        <select v-model.number="menuDayCount" @change="loadMenus" class="text-xs bg-slate-100 border-none rounded-xl px-2 py-2.5 font-bold text-slate-500">
                             <option v-for="n in 7" :key="n" :value="n">{{ n }}天</option>
                         </select>
-                        <button @click="generateMenuAI" :disabled="aiGenerating" class="bg-teal-600 text-white px-5 py-2.5 rounded-full text-sm font-bold shadow-lg active:scale-95 transition disabled:opacity-50">
+                        <button @click="generateMenu" :disabled="aiGenerating" title="本地随机排餐" class="bg-slate-100 text-slate-600 px-3 py-2.5 rounded-full text-sm font-bold active:scale-95 transition disabled:opacity-50">
+                            🎲
+                        </button>
+                        <button @click="generateMenuAI" :disabled="aiGenerating" class="bg-teal-600 text-white px-4 py-2.5 rounded-full text-sm font-bold shadow-lg active:scale-95 transition disabled:opacity-50">
                             <span v-if="aiGenerating">🧠 思考中...</span>
                             <span v-else>✨ 智能排餐</span>
                         </button>
@@ -133,7 +141,7 @@
                             </div>
                             <!-- Category accordion picker -->
                             <div class="space-y-1">
-                                <div v-for="(catKey, catIdx) in (meal.key === 'fruit' ? ['fruits'] : ['vegetables', 'staples', 'meats'])" :key="catKey">
+                                <div v-for="catKey in (meal.key === 'fruit' ? ['fruits'] : ['vegetables', 'staples', 'meats'])" :key="catKey">
                                     <button @click="togglePickerCat(meal.key, catKey)"
                                         class="w-full text-left flex items-center justify-between px-3 py-1.5 rounded-lg text-xs font-bold transition-all"
                                         :class="openPicker[meal.key] === catKey ? 'bg-teal-50 text-teal-700' : 'bg-slate-50 text-slate-500'">
@@ -178,7 +186,7 @@
                         <div v-for="stat in visibleStats" :key="stat.name" class="flex items-center gap-4">
                             <span class="text-sm w-20 truncate text-slate-600 font-bold">{{ stat.name }}</span>
                             <div class="flex-1 h-3 bg-slate-50 rounded-full overflow-hidden border border-slate-50">
-                                <div class="h-full bg-teal-400 transition-all duration-700 shadow-[0_0_8px_rgba(45,212,191,0.5)]" :style="{ width: Math.min(stat.count * 15, 100) + '%' }"></div>
+                                <div class="h-full bg-teal-400 transition-all duration-700 shadow-[0_0_8px_rgba(45,212,191,0.5)]" :style="{ width: Math.max(Math.round((stat.count / maxStatCount) * 100), 6) + '%' }"></div>
                             </div>
                             <span class="text-xs font-black text-teal-600 bg-teal-50 px-2 py-1 rounded-lg">{{ stat.count }}次</span>
                         </div>
@@ -194,7 +202,7 @@
                     <span class="mr-2">🕒</span> 历史长河
                 </div>
                 <div v-if="historyRecords.length === 0 && !historyLoading" class="text-center text-slate-300 py-8 text-sm">暂无记录</div>
-                <div v-for="record in sortedHistory" :key="record.id" class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 relative group overflow-hidden">
+                <div v-for="record in historyRecords" :key="record.id" class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 relative group overflow-hidden">
                     <div class="absolute left-0 top-0 w-1 h-full bg-teal-500"></div>
                     <button @click="deleteRecord(record)" class="absolute top-4 right-4 text-slate-300 hover:text-red-400 transition-colors p-1">&times;</button>
                     <div class="flex items-center mb-3">
@@ -234,7 +242,7 @@
             </div>
         </div>
 
-        <nav class="fixed bottom-0 left-0 right-0 bg-white/80 backdrop-blur-lg border-t border-slate-100 px-8 py-4 flex justify-between items-center z-50 rounded-t-[32px] shadow-[0_-10px_25px_rgba(0,0,0,0.03)]">
+        <nav class="fixed bottom-0 left-0 right-0 bg-white/80 backdrop-blur-lg border-t border-slate-100 px-8 pt-4 safe-bottom flex justify-between items-center z-50 rounded-t-[32px] shadow-[0_-10px_25px_rgba(0,0,0,0.03)]">
             <button v-for="tab in tabs" :key="tab.id" @click="switchTab(tab.id)"
                 :class="['flex flex-col items-center transition-all duration-300', currentTab === tab.id ? 'text-teal-600 -translate-y-1' : 'text-slate-300 hover:text-slate-400']">
                 <span class="text-2xl mb-1">{{ tab.icon }}</span>
@@ -250,17 +258,36 @@
         const SUPABASE_URL = 'https://qnqtvyoygcxcfoucmwol.supabase.co';
         const SUPABASE_KEY = 'sb_publishable_jG_qxny9Mwq_ePl_B5BM2Q_TIjL2koN';
 
-        const { createApp, ref, reactive, computed, watch, onMounted, nextTick } = Vue;
+        const { createApp, ref, reactive, computed, onMounted } = Vue;
+
+        const formatLocalDate = (d = new Date()) => {
+            const year = d.getFullYear();
+            const month = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        };
 
         createApp({
             setup() {
                 // --- Supabase client ---
                 let db = null;
                 const syncStatus = ref('offline');
+                let pendingSyncCount = 0;
+
+                const withSync = async (fn) => {
+                    pendingSyncCount++;
+                    syncStatus.value = 'syncing';
+                    try {
+                        return await fn();
+                    } finally {
+                        pendingSyncCount = Math.max(0, pendingSyncCount - 1);
+                        syncStatus.value = pendingSyncCount > 0 ? 'syncing' : (db ? 'online' : 'offline');
+                    }
+                };
 
                 const initSupabase = () => {
                     if (!SUPABASE_URL || !SUPABASE_URL.startsWith('https://') || !window.supabase) {
-                        console.warn('Supabase not configured, using localStorage fallback');
+                        console.warn('Supabase not configured');
                         return false;
                     }
                     db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -285,12 +312,15 @@
                     { id: 'db', name: '食材库', icon: '🥦' }
                 ];
                 const currentTab = ref('menu');
-                const currentTabName = computed(() => tabs.find(t => t.id === currentTab.value).name);
-                const switchTab = (id) => {
+                const currentTabName = computed(() => tabs.find(t => t.id === currentTab.value)?.name || '');
+                const switchTab = async (id) => {
                     currentTab.value = id;
                     if (id === 'history') { loadHistory(); loadStats(); }
                     if (id === 'record') loadRecordByDate();
-                    if (id === 'menu') loadMenus();
+                    if (id === 'menu') {
+                        await loadMenus();
+                        if (weeklyMenu.value.length > 0) await loadGrocery(currentGroceryDate.value);
+                    }
                 };
 
                 const mealConfig = [
@@ -311,12 +341,13 @@
                 const weeklyMenu = ref([]);
                 const menuDayCount = ref(5);
                 const aiGenerating = ref(false);
+                const currentGroceryDate = ref(null);
                 const historyRecords = ref([]);
                 const historyLoading = ref(false);
                 const hasMoreHistory = ref(true);
                 const historyPageSize = 5;
                 const recordForm = reactive({
-                    date: new Date().toISOString().split('T')[0],
+                    date: formatLocalDate(),
                     breakfast: [], lunch: [], dinner: [], fruit: []
                 });
                 const statsRange = ref('week');
@@ -324,6 +355,10 @@
                 const statsVisibleCount = ref(5);
                 const statsLoading = ref(false);
                 const visibleStats = computed(() => ingredientStats.value.slice(0, statsVisibleCount.value));
+                const maxStatCount = computed(() => {
+                    if (!ingredientStats.value.length) return 1;
+                    return Math.max(...ingredientStats.value.map(s => Number(s.count) || 0), 1);
+                });
                 const hasMoreStats = computed(() => statsVisibleCount.value < ingredientStats.value.length);
                 const showMoreStats = () => { statsVisibleCount.value += 5; };
                 const lastSavedRecord = ref(null);
@@ -336,14 +371,14 @@
                 // ========== Ingredients CRUD ==========
                 const loadIngredients = async () => {
                     if (!db) return;
-                    syncStatus.value = 'syncing';
-                    const { data, error } = await db.from('baby_ingredients').select('*').order('id');
-                    if (error) { showToast('加载食材失败', 'error'); syncStatus.value = 'online'; return; }
-                    ingredients.vegetables = []; ingredients.fruits = []; ingredients.staples = []; ingredients.meats = [];
-                    data.forEach(row => {
-                        if (ingredients[row.category]) ingredients[row.category].push({ id: row.id, name: row.name });
+                    await withSync(async () => {
+                        const { data, error } = await db.from('baby_ingredients').select('*').order('id');
+                        if (error) { showToast('加载食材失败', 'error'); return; }
+                        ingredients.vegetables = []; ingredients.fruits = []; ingredients.staples = []; ingredients.meats = [];
+                        (data || []).forEach(row => {
+                            if (ingredients[row.category]) ingredients[row.category].push({ id: row.id, name: row.name });
+                        });
                     });
-                    syncStatus.value = 'online';
                 };
 
                 const addIngredient = async (cat) => {
@@ -351,68 +386,83 @@
                     if (!val) return;
                     if (allIngredientsList.value.some(i => i.name === val)) { showToast('食材已存在', 'error'); return; }
                     if (!db) return;
-                    syncStatus.value = 'syncing';
-                    const { data, error } = await db.from('baby_ingredients').insert({ category: cat, name: val }).select().single();
-                    if (error) { showToast('添加失败: ' + error.message, 'error'); syncStatus.value = 'online'; return; }
-                    ingredients[cat].push({ id: data.id, name: data.name });
-                    newIngredients[cat] = '';
-                    showToast('已添加 ' + val, 'success');
-                    syncStatus.value = 'online';
+                    await withSync(async () => {
+                        const { data, error } = await db.from('baby_ingredients').insert({ category: cat, name: val }).select().single();
+                        if (error || !data) { showToast('添加失败: ' + (error?.message || '未知错误'), 'error'); return; }
+                        ingredients[cat].push({ id: data.id, name: data.name });
+                        newIngredients[cat] = '';
+                        showToast('已添加 ' + val, 'success');
+                    });
                 };
 
                 const removeIngredient = async (id, cat) => {
                     if (!db) return;
-                    syncStatus.value = 'syncing';
-                    const { error } = await db.from('baby_ingredients').delete().eq('id', id);
-                    if (error) { showToast('删除失败', 'error'); syncStatus.value = 'online'; return; }
-                    ingredients[cat] = ingredients[cat].filter(i => i.id !== id);
-                    showToast('已删除', 'success');
-                    syncStatus.value = 'online';
+                    const target = ingredients[cat]?.find(i => i.id === id);
+                    const name = target?.name || '该食材';
+                    await withSync(async () => {
+                        const [menuRef, recordRef, groceryRef] = await Promise.all([
+                            db.from('baby_menu_items').select('id', { count: 'exact', head: true }).eq('ingredient_id', id),
+                            db.from('baby_record_items').select('id', { count: 'exact', head: true }).eq('ingredient_id', id),
+                            db.from('baby_grocery').select('id', { count: 'exact', head: true }).eq('ingredient_id', id)
+                        ]);
+                        const usedIn = [];
+                        if ((menuRef.count || 0) > 0) usedIn.push('排餐计划');
+                        if ((recordRef.count || 0) > 0) usedIn.push('历史记录');
+                        if ((groceryRef.count || 0) > 0) usedIn.push('采购清单');
+
+                        const confirmMsg = usedIn.length > 0
+                            ? `「${name}」已被${usedIn.join('、')}引用，删除可能失败或导致关联内容丢失，确定要删除吗？`
+                            : `确定删除食材「${name}」吗？`;
+                        if (!confirm(confirmMsg)) return;
+
+                        const { error } = await db.from('baby_ingredients').delete().eq('id', id);
+                        if (error) {
+                            const isFkError = error.code === '23503' || /foreign key/i.test(error.message || '');
+                            showToast(isFkError ? '该食材已被排餐或记录使用，无法删除' : '删除失败', 'error');
+                            return;
+                        }
+                        ingredients[cat] = ingredients[cat].filter(i => i.id !== id);
+                        showToast('已删除 ' + name, 'success');
+                    });
                 };
 
                 // ========== Menu ==========
                 const loadMenus = async () => {
                     if (!db) return;
-                    syncStatus.value = 'syncing';
-                    const today = new Date();
-                    const startDate = today.toISOString().split('T')[0];
-                    const endDate = new Date(today.getTime() + (menuDayCount.value - 1) * 86400000).toISOString().split('T')[0];
-                    const { data, error } = await db
-                        .from('baby_menus')
-                        .select('*, baby_menu_items(meal_type, ingredient_id, baby_ingredients(name))')
-                        .gte('date', startDate)
-                        .lte('date', endDate)
-                        .order('date');
-                    if (error) { showToast('加载菜单失败', 'error'); syncStatus.value = 'online'; return; }
-                    const catOrder = { meats: 0, vegetables: 1, staples: 2, fruits: 3 };
-                    weeklyMenu.value = data.map(m => {
-                        const grouped = { breakfast: [], lunch: [], dinner: [], fruit: [] };
-                        (m.baby_menu_items || []).forEach(item => {
-                            if (grouped[item.meal_type]) grouped[item.meal_type].push({
-                                name: item.baby_ingredients.name,
-                                ingredient_id: item.ingredient_id,
-                                category: (allIngredientsList.value.find(ig => ig.name === item.baby_ingredients.name) || {})._cat || ''
+                    await withSync(async () => {
+                        const today = new Date();
+                        const startDate = formatLocalDate(today);
+                        const endDate = formatLocalDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() + menuDayCount.value - 1));
+                        const { data, error } = await db
+                            .from('baby_menus')
+                            .select('*, baby_menu_items(meal_type, ingredient_id, baby_ingredients(name, category))')
+                            .gte('date', startDate)
+                            .lte('date', endDate)
+                            .order('date');
+                        if (error) { showToast('加载菜单失败', 'error'); return; }
+                        const catOrder = { meats: 0, vegetables: 1, staples: 2, fruits: 3 };
+                        const sortMeal = (arr) => arr.sort((a, b) => (catOrder[a.category] ?? 99) - (catOrder[b.category] ?? 99));
+                        weeklyMenu.value = (data || []).map(m => {
+                            const grouped = { breakfast: [], lunch: [], dinner: [], fruit: [] };
+                            (m.baby_menu_items || []).forEach(item => {
+                                const ingName = item.baby_ingredients?.name;
+                                if (grouped[item.meal_type] && ingName) {
+                                    grouped[item.meal_type].push({
+                                        name: ingName,
+                                        ingredient_id: item.ingredient_id,
+                                        category: item.baby_ingredients?.category || ''
+                                    });
+                                }
                             });
+                            return {
+                                id: m.id, date: m.date,
+                                breakfast: sortMeal(grouped.breakfast),
+                                lunch: sortMeal(grouped.lunch),
+                                dinner: sortMeal(grouped.dinner),
+                                fruit: grouped.fruit
+                            };
                         });
-                        // Sort each meal: meats -> vegetables -> staples
-                        const sortMeal = (arr) => {
-                            return arr.sort((a, b) => {
-                                const ingA = allIngredientsList.value.find(ig => ig.name === a.name);
-                                const ingB = allIngredientsList.value.find(ig => ig.name === b.name);
-                                const catA = ingA ? Object.keys(ingredients).find(k => ingredients[k].some(x => x.id === ingA.id)) : '';
-                                const catB = ingB ? Object.keys(ingredients).find(k => ingredients[k].some(x => x.id === ingB.id)) : '';
-                                return (catOrder[catA] ?? 99) - (catOrder[catB] ?? 99);
-                            });
-                        };
-                        return {
-                            id: m.id, date: m.date,
-                            breakfast: sortMeal(grouped.breakfast),
-                            lunch: sortMeal(grouped.lunch),
-                            dinner: sortMeal(grouped.dinner),
-                            fruit: grouped.fruit
-                        };
                     });
-                    syncStatus.value = 'online';
                 };
 
                 const formatMealDisplay = (items) => {
@@ -420,146 +470,151 @@
                     return items.map(i => typeof i === 'object' ? i.name : i).join(', ');
                 };
 
-                const generateMenu = async () => {
-                    if (!db) return;
-                    syncStatus.value = 'syncing';
-
-                    // Shuffle helper
-                    const shuffle = (arr) => {
-                        const a = [...arr];
-                        for (let i = a.length - 1; i > 0; i--) {
-                            const j = Math.floor(Math.random() * (i + 1));
-                            [a[i], a[j]] = [a[j], a[i]];
-                        }
-                        return a;
-                    };
-
-                    // Create rotating pools for each category - ensures variety
-                    const pools = {};
-                    ['vegetables', 'staples', 'meats', 'fruits'].forEach(cat => {
-                        pools[cat] = shuffle(ingredients[cat]);
-                        pools[cat]._idx = 0;
-                    });
-                    const getRotatedItem = (cat) => {
-                        const pool = pools[cat];
-                        if (!pool || pool.length === 0) return null;
-                        const item = pool[pool._idx % pool.length];
-                        pool._idx++;
-                        return item;
-                    };
-
-                    const today = new Date();
-                    const menuDays = [];
-                    for (let i = 0; i < menuDayCount.value; i++) {
-                        const d = new Date(today); d.setDate(today.getDate() + i);
-                        const dateStr = d.toISOString().split('T')[0];
-                        // 早/午/晚: 1肉 + 1蔬菜 + 1主食; 水果: 1水果
-                        const b = [getRotatedItem('meats'), getRotatedItem('vegetables'), getRotatedItem('staples')].filter(Boolean);
-                        const l = [getRotatedItem('meats'), getRotatedItem('vegetables'), getRotatedItem('staples')].filter(Boolean);
-                        const din = [getRotatedItem('meats'), getRotatedItem('vegetables'), getRotatedItem('staples')].filter(Boolean);
-                        const f = [getRotatedItem('fruits')].filter(Boolean);
-                        menuDays.push({ date: dateStr, breakfast: b, lunch: l, dinner: din, fruit: f });
-                    }
-
-                    // Delete existing menus in range, then insert new
+                const saveMenuDays = async (menuDays) => {
+                    if (!menuDays.length) return false;
                     const dates = menuDays.map(m => m.date);
-                    await db.from('baby_menus').delete().in('date', dates);
+                    const { error: delError } = await db.from('baby_menus').delete().in('date', dates);
+                    if (delError) throw delError;
 
                     for (const day of menuDays) {
-                        const { data: menu, error } = await db.from('baby_menus').insert({ date: day.date }).select().single();
-                        if (error) continue;
+                        const { data: menu, error: menuErr } = await db.from('baby_menus').insert({ date: day.date }).select().single();
+                        if (menuErr || !menu) throw (menuErr || new Error('创建菜单失败'));
                         const items = [];
                         mealTypes.forEach(mt => {
+                            const seenIds = new Set();
                             (day[mt] || []).forEach(ing => {
-                                items.push({ menu_id: menu.id, meal_type: mt, ingredient_id: ing.id });
+                                if (ing?.id && !seenIds.has(ing.id)) {
+                                    seenIds.add(ing.id);
+                                    items.push({ menu_id: menu.id, meal_type: mt, ingredient_id: ing.id });
+                                }
                             });
                         });
-                        if (items.length) await db.from('baby_menu_items').insert(items);
+                        if (items.length) {
+                            const { error: itemErr } = await db.from('baby_menu_items').insert(items);
+                            if (itemErr) throw itemErr;
+                        }
                     }
 
                     await loadMenus();
-                    // Auto-generate grocery list
                     await generateGroceryList(dates[0]);
-                    showToast('排餐完成！', 'success');
-                    syncStatus.value = 'online';
+                    return true;
+                };
+
+                const generateMenu = async () => {
+                    if (!db) return;
+                    if (allIngredientsList.value.length === 0) {
+                        showToast('请先在食材库添加食材', 'error');
+                        return;
+                    }
+                    await withSync(async () => {
+                        try {
+                            const shuffle = (arr) => {
+                                const a = [...arr];
+                                for (let i = a.length - 1; i > 0; i--) {
+                                    const j = Math.floor(Math.random() * (i + 1));
+                                    [a[i], a[j]] = [a[j], a[i]];
+                                }
+                                return a;
+                            };
+
+                            const pools = {};
+                            ['vegetables', 'staples', 'meats', 'fruits'].forEach(cat => {
+                                pools[cat] = shuffle(ingredients[cat]);
+                                pools[cat]._idx = 0;
+                            });
+                            const getRotatedItem = (cat) => {
+                                const pool = pools[cat];
+                                if (!pool || pool.length === 0) return null;
+                                const item = pool[pool._idx % pool.length];
+                                pool._idx++;
+                                return item;
+                            };
+
+                            const today = new Date();
+                            const menuDays = [];
+                            for (let i = 0; i < menuDayCount.value; i++) {
+                                const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
+                                const dateStr = formatLocalDate(d);
+                                const b = [getRotatedItem('meats'), getRotatedItem('vegetables'), getRotatedItem('staples')].filter(Boolean);
+                                const l = [getRotatedItem('meats'), getRotatedItem('vegetables'), getRotatedItem('staples')].filter(Boolean);
+                                const din = [getRotatedItem('meats'), getRotatedItem('vegetables'), getRotatedItem('staples')].filter(Boolean);
+                                const f = [getRotatedItem('fruits')].filter(Boolean);
+                                menuDays.push({ date: dateStr, breakfast: b, lunch: l, dinner: din, fruit: f });
+                            }
+
+                            await saveMenuDays(menuDays);
+                            showToast('随机排餐完成！', 'success');
+                        } catch (e) {
+                            console.error('generateMenu error:', e);
+                            showToast('排餐失败: ' + (e.message || '网络异常'), 'error');
+                        }
+                    });
                 };
 
                 // ========== AI Menu Generation ==========
                 const generateMenuAI = async () => {
                     if (!db) return;
                     aiGenerating.value = true;
-                    syncStatus.value = 'syncing';
+                    await withSync(async () => {
+                        try {
+                            const { data: aiResult, error } = await db.functions.invoke('smooth-action', {
+                                body: { days: menuDayCount.value }
+                            });
 
-                    try {
-                        const { data: aiResult, error } = await db.functions.invoke('smooth-action', {
-                            body: {
-                                days: menuDayCount.value
+                            if (error || !Array.isArray(aiResult?.plan) || aiResult.plan.length === 0) {
+                                const errMsg = aiResult?.error || error?.message || 'AI排餐失败';
+                                showToast(errMsg, 'error');
+                                console.error('AI response:', aiResult, error);
+                                return;
                             }
-                        });
 
-                        if (error || !aiResult?.plan) {
-                            const errMsg = aiResult?.error || (error?.message) || 'AI排餐失败';
-                            showToast(errMsg, 'error');
-                            console.error('AI response:', aiResult, error);
-                            aiGenerating.value = false;
-                            syncStatus.value = 'online';
-                            return;
-                        }
-
-                        // Convert AI plan to menu format and save
-                        const today = new Date();
-                        const menuDays = aiResult.plan.slice(0, menuDayCount.value).map((day, i) => {
-                            const d = new Date(today); d.setDate(today.getDate() + i);
-                            const dateStr = d.toISOString().split('T')[0];
+                            const today = new Date();
+                            const missingNames = [];
                             const resolve = (name) => {
-                                const found = allIngredientsList.value.find(ig => ig.name === name);
+                                if (!name || typeof name !== 'string') return null;
+                                const trimmed = name.trim();
+                                if (!trimmed) return null;
+                                const found = allIngredientsList.value.find(ig => ig.name.trim() === trimmed);
+                                if (!found) missingNames.push(trimmed);
                                 return found || null;
                             };
                             const makeMeal = (meal) => {
                                 if (!meal) return [];
                                 return [resolve(meal.meats), resolve(meal.vegetables), resolve(meal.staples)].filter(Boolean);
                             };
-                            return {
-                                date: dateStr,
-                                breakfast: makeMeal(day.breakfast),
-                                lunch: makeMeal(day.lunch),
-                                dinner: makeMeal(day.dinner),
-                                fruit: [resolve(day.fruit)].filter(Boolean)
-                            };
-                        });
 
-                        // Save to DB
-                        const dates = menuDays.map(m => m.date);
-                        await db.from('baby_menus').delete().in('date', dates);
-
-                        for (const day of menuDays) {
-                            const { data: menu, error } = await db.from('baby_menus').insert({ date: day.date }).select().single();
-                            if (error) continue;
-                            const items = [];
-                            mealTypes.forEach(mt => {
-                                (day[mt] || []).forEach(ing => {
-                                    items.push({ menu_id: menu.id, meal_type: mt, ingredient_id: ing.id });
-                                });
+                            const menuDays = aiResult.plan.slice(0, menuDayCount.value).map((day, i) => {
+                                const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
+                                return {
+                                    date: formatLocalDate(d),
+                                    breakfast: makeMeal(day.breakfast),
+                                    lunch: makeMeal(day.lunch),
+                                    dinner: makeMeal(day.dinner),
+                                    fruit: [resolve(day.fruit)].filter(Boolean)
+                                };
                             });
-                            if (items.length) await db.from('baby_menu_items').insert(items);
-                        }
 
-                        await loadMenus();
-                        await generateGroceryList(dates[0]);
-                        showToast('AI排餐完成！', 'success');
-                    } catch (e) {
-                        showToast('AI排餐出错: ' + (e.message || '网络异常'), 'error');
-                    }
-                    aiGenerating.value = false;
-                    syncStatus.value = 'online';
+                            await saveMenuDays(menuDays);
+                            if (missingNames.length > 0) {
+                                console.warn('AI returned unmatched ingredients:', missingNames);
+                                showToast(`AI排餐完成（${missingNames.length}项未匹配食材已跳过）`, 'info');
+                            } else {
+                                showToast('AI排餐完成！', 'success');
+                            }
+                        } catch (e) {
+                            console.error('generateMenuAI error:', e);
+                            showToast('AI排餐出错: ' + (e.message || '网络异常'), 'error');
+                        } finally {
+                            aiGenerating.value = false;
+                        }
+                    });
                 };
 
                 // ========== Grocery ==========
                 const shoppingList = ref({ vegetables: [], fruits: [], staples: [], meats: [] });
 
                 const generateGroceryList = async (weekStart) => {
-                    if (!db) return;
-                    // Collect all ingredient_ids from current menu (items are objects with ingredient_id)
+                    if (!db || !weekStart) return;
                     const ingMap = {};
                     weeklyMenu.value.forEach(day => {
                         mealTypes.forEach(mt => {
@@ -574,94 +629,183 @@
                         });
                     });
 
-                    // Delete old grocery for this week, then insert only menu ingredients
-                    await db.from('baby_grocery').delete().eq('date', weekStart);
+                    const { error: delErr } = await db.from('baby_grocery').delete().eq('date', weekStart);
+                    if (delErr) { showToast('更新采购清单失败', 'error'); return; }
                     const rows = Object.keys(ingMap).map(id => ({
-                        date: weekStart, ingredient_id: parseInt(id), checked: false
+                        date: weekStart, ingredient_id: parseInt(id, 10), checked: false
                     }));
                     if (rows.length) {
-                        await db.from('baby_grocery').insert(rows);
+                        const { error: insErr } = await db.from('baby_grocery').insert(rows);
+                        if (insErr) { showToast('保存采购清单失败', 'error'); return; }
                     }
                     await loadGrocery(weekStart);
                 };
 
-                const loadGrocery = async (weekStart) => {
-                    if (!db || !weekStart) return;
-                    const { data } = await db
-                        .from('baby_grocery')
-                        .select('*, baby_ingredients(name, category)')
-                        .eq('date', weekStart)
-                        .order('id');
-                    const list = { vegetables: [], fruits: [], staples: [], meats: [] };
-                    (data || []).forEach(row => {
-                        const cat = row.baby_ingredients.category;
-                        if (list[cat]) list[cat].push({
-                            id: row.id, ingredient_id: row.ingredient_id,
-                            name: row.baby_ingredients.name, checked: row.checked
+                const loadGrocery = async (weekStart = null) => {
+                    if (!db) return;
+                    await withSync(async () => {
+                        let groceryDate = weekStart;
+                        if (!groceryDate) {
+                            const { data: latestRow, error: latestErr } = await db
+                                .from('baby_grocery')
+                                .select('date')
+                                .order('date', { ascending: false })
+                                .limit(1)
+                                .maybeSingle();
+                            if (latestErr || !latestRow) {
+                                currentGroceryDate.value = null;
+                                shoppingList.value = { vegetables: [], fruits: [], staples: [], meats: [] };
+                                return;
+                            }
+                            groceryDate = latestRow.date;
+                        }
+                        currentGroceryDate.value = groceryDate;
+                        const { data, error } = await db
+                            .from('baby_grocery')
+                            .select('*, baby_ingredients(name, category)')
+                            .eq('date', groceryDate)
+                            .order('id');
+                        if (error) { showToast('加载采购清单失败', 'error'); return; }
+                        const list = { vegetables: [], fruits: [], staples: [], meats: [] };
+                        (data || []).forEach(row => {
+                            const cat = row.baby_ingredients?.category;
+                            const name = row.baby_ingredients?.name;
+                            if (cat && name && list[cat]) {
+                                list[cat].push({
+                                    id: row.id, ingredient_id: row.ingredient_id,
+                                    name, checked: row.checked
+                                });
+                            }
                         });
+                        shoppingList.value = list;
                     });
-                    shoppingList.value = list;
                 };
 
                 const toggleGroceryCheck = async (item) => {
                     if (!db) return;
-                    item.checked = !item.checked;
-                    await db.from('baby_grocery').update({ checked: item.checked }).eq('id', item.id);
+                    const prevChecked = item.checked;
+                    item.checked = !prevChecked;
+                    const { error } = await db.from('baby_grocery').update({ checked: item.checked }).eq('id', item.id);
+                    if (error) {
+                        item.checked = prevChecked;
+                        showToast('更新采购状态失败', 'error');
+                    }
                 };
 
                 const triggerGroceryReplace = (item) => {
                     const cat = Object.keys(ingredients).find(k => ingredients[k].some(i => i.id === item.ingredient_id));
-                    replaceModal.candidates = (ingredients[cat] || []).filter(i => i.id !== item.ingredient_id);
+                    replaceModal.candidates = (cat ? ingredients[cat] : []).filter(i => i.id !== item.ingredient_id);
                     replaceModal.item = item;
                     replaceModal.oldName = item.name;
                     replaceModal.show = true;
                 };
 
                 const confirmGroceryReplace = async (newIng) => {
-                    if (!db) return;
+                    if (!db || !replaceModal.item) return;
                     const item = replaceModal.item;
                     replaceModal.show = false;
-                    syncStatus.value = 'syncing';
-                    const oldIngId = item.ingredient_id;
-                    // Update all menu_items referencing old ingredient in current menus
-                    const menuIds = weeklyMenu.value.map(m => m.id);
-                    await db.from('baby_menu_items').update({ ingredient_id: newIng.id }).in('menu_id', menuIds).eq('ingredient_id', oldIngId);
-                    // Update grocery item
-                    await db.from('baby_grocery').update({ ingredient_id: newIng.id }).eq('id', item.id);
-                    // Reload menus and grocery
-                    await loadMenus();
-                    if (weeklyMenu.value.length > 0) await loadGrocery(weeklyMenu.value[0].date);
-                    showToast(`已将 ${item.name} 替换为 ${newIng.name}`, 'success');
-                    syncStatus.value = 'online';
+                    await withSync(async () => {
+                        try {
+                            const oldIngId = item.ingredient_id;
+                            const menuIds = weeklyMenu.value.map(m => m.id);
+                            if (menuIds.length > 0) {
+                                const { data: existingItems, error: fetchErr } = await db
+                                    .from('baby_menu_items')
+                                    .select('id, menu_id, meal_type, ingredient_id')
+                                    .in('menu_id', menuIds)
+                                    .in('ingredient_id', [oldIngId, newIng.id]);
+                                if (fetchErr) throw fetchErr;
+
+                                const hasNewInSlot = new Set(
+                                    (existingItems || [])
+                                        .filter(r => r.ingredient_id === newIng.id)
+                                        .map(r => `${r.menu_id}_${r.meal_type}`)
+                                );
+                                const idsToDelete = [];
+                                const idsToUpdate = [];
+                                (existingItems || [])
+                                    .filter(r => r.ingredient_id === oldIngId)
+                                    .forEach(r => {
+                                        if (hasNewInSlot.has(`${r.menu_id}_${r.meal_type}`)) {
+                                            idsToDelete.push(r.id);
+                                        } else {
+                                            idsToUpdate.push(r.id);
+                                        }
+                                    });
+
+                                if (idsToDelete.length) {
+                                    const { error: delErr } = await db.from('baby_menu_items').delete().in('id', idsToDelete);
+                                    if (delErr) throw delErr;
+                                }
+                                if (idsToUpdate.length) {
+                                    const { error: updErr } = await db.from('baby_menu_items').update({ ingredient_id: newIng.id }).in('id', idsToUpdate);
+                                    if (updErr) throw updErr;
+                                }
+                            }
+
+                            const groceryDate = currentGroceryDate.value;
+                            let alreadyInGrocery = Object.values(shoppingList.value).flat().some(g => g.ingredient_id === newIng.id);
+                            if (!alreadyInGrocery && groceryDate) {
+                                const { data: dupGrocery } = await db
+                                    .from('baby_grocery')
+                                    .select('id')
+                                    .eq('date', groceryDate)
+                                    .eq('ingredient_id', newIng.id)
+                                    .limit(1);
+                                alreadyInGrocery = !!(dupGrocery && dupGrocery.length > 0);
+                            }
+
+                            if (alreadyInGrocery) {
+                                const { error: gDelErr } = await db.from('baby_grocery').delete().eq('id', item.id);
+                                if (gDelErr) throw gDelErr;
+                            } else {
+                                const { error: gUpdErr } = await db.from('baby_grocery').update({ ingredient_id: newIng.id, checked: false }).eq('id', item.id);
+                                if (gUpdErr) throw gUpdErr;
+                            }
+
+                            await loadMenus();
+                            if (weeklyMenu.value.length > 0) await loadGrocery(currentGroceryDate.value);
+                            showToast(`已将 ${item.name} 替换为 ${newIng.name}`, 'success');
+                        } catch (e) {
+                            console.error('confirmGroceryReplace error:', e);
+                            showToast('替换失败，请重试', 'error');
+                        }
+                    });
                 };
 
                 // ========== Records ==========
                 const loadRecordByDate = async () => {
                     if (!db) return;
-                    const { data: rec } = await db
-                        .from('baby_records')
-                        .select('*, baby_record_items(meal_type, ingredient_id, baby_ingredients(id, name))')
-                        .eq('date', recordForm.date)
-                        .maybeSingle();
+                    await withSync(async () => {
+                        const { data: rec, error } = await db
+                            .from('baby_records')
+                            .select('*, baby_record_items(meal_type, ingredient_id, baby_ingredients(id, name))')
+                            .eq('date', recordForm.date)
+                            .maybeSingle();
+                        if (error) { showToast('加载记录失败', 'error'); return; }
 
-                    mealTypes.forEach(mt => { recordForm[mt] = []; });
+                        mealTypes.forEach(mt => { recordForm[mt] = []; });
 
-                    if (rec) {
-                        (rec.baby_record_items || []).forEach(item => {
-                            if (recordForm[item.meal_type]) {
-                                recordForm[item.meal_type].push({ id: item.baby_ingredients.id, name: item.baby_ingredients.name });
-                            }
-                        });
-                        lastSavedRecord.value = {
-                            id: rec.id,
-                            breakfast: [...recordForm.breakfast],
-                            lunch: [...recordForm.lunch],
-                            dinner: [...recordForm.dinner],
-                            fruit: [...recordForm.fruit]
-                        };
-                    } else {
-                        lastSavedRecord.value = { id: null, breakfast: [], lunch: [], dinner: [], fruit: [] };
-                    }
+                        if (rec) {
+                            (rec.baby_record_items || []).forEach(item => {
+                                if (recordForm[item.meal_type] && item.baby_ingredients?.id) {
+                                    recordForm[item.meal_type].push({
+                                        id: item.baby_ingredients.id,
+                                        name: item.baby_ingredients.name
+                                    });
+                                }
+                            });
+                            lastSavedRecord.value = {
+                                id: rec.id,
+                                breakfast: [...recordForm.breakfast],
+                                lunch: [...recordForm.lunch],
+                                dinner: [...recordForm.dinner],
+                                fruit: [...recordForm.fruit]
+                            };
+                        } else {
+                            lastSavedRecord.value = { id: null, breakfast: [], lunch: [], dinner: [], fruit: [] };
+                        }
+                    });
                 };
 
                 const toggleRecordIngredient = (mealKey, ing) => {
@@ -673,69 +817,103 @@
 
                 const hasMealChanged = (mealKey) => {
                     if (!lastSavedRecord.value) return false;
-                    const curr = recordForm[mealKey].map(i => i.id).sort().join(',');
-                    const saved = (lastSavedRecord.value[mealKey] || []).map(i => i.id).sort().join(',');
+                    const curr = recordForm[mealKey].map(i => i.id).sort((a, b) => a - b).join(',');
+                    const saved = (lastSavedRecord.value[mealKey] || []).map(i => i.id).sort((a, b) => a - b).join(',');
                     return curr !== saved;
                 };
 
                 const saveSingleMeal = async (mealKey) => {
                     if (!hasMealChanged(mealKey) || !db) return;
-                    syncStatus.value = 'syncing';
+                    await withSync(async () => {
+                        let recordId = lastSavedRecord.value?.id;
+                        if (!recordId) {
+                            const { data, error } = await db
+                                .from('baby_records')
+                                .upsert({ date: recordForm.date }, { onConflict: 'date' })
+                                .select()
+                                .single();
+                            if (error || !data) { showToast('保存失败', 'error'); return; }
+                            recordId = data.id;
+                            lastSavedRecord.value.id = recordId;
+                        }
 
-                    let recordId = lastSavedRecord.value?.id;
-                    if (!recordId) {
-                        const { data, error } = await db.from('baby_records').insert({ date: recordForm.date }).select().single();
-                        if (error) { showToast('保存失败', 'error'); syncStatus.value = 'online'; return; }
-                        recordId = data.id;
-                        lastSavedRecord.value.id = recordId;
-                    }
+                        const prevItems = (lastSavedRecord.value?.[mealKey] || []).map(ing => ({
+                            record_id: recordId, meal_type: mealKey, ingredient_id: ing.id
+                        }));
 
-                    // Delete old items for this meal_type, then insert new
-                    await db.from('baby_record_items').delete().eq('record_id', recordId).eq('meal_type', mealKey);
-                    const items = recordForm[mealKey].map(ing => ({
-                        record_id: recordId, meal_type: mealKey, ingredient_id: ing.id
-                    }));
-                    if (items.length) {
-                        const { error } = await db.from('baby_record_items').insert(items);
-                        if (error) { showToast('保存失败', 'error'); syncStatus.value = 'online'; return; }
-                    }
+                        const { error: delError } = await db
+                            .from('baby_record_items')
+                            .delete()
+                            .eq('record_id', recordId)
+                            .eq('meal_type', mealKey);
+                        if (delError) { showToast('保存失败', 'error'); return; }
 
-                    lastSavedRecord.value[mealKey] = [...recordForm[mealKey]];
-                    showToast(mealConfig.find(m => m.key === mealKey).label + ' 已保存', 'success');
-                    syncStatus.value = 'online';
+                        const items = recordForm[mealKey].map(ing => ({
+                            record_id: recordId, meal_type: mealKey, ingredient_id: ing.id
+                        }));
+                        if (items.length) {
+                            const { error: insError } = await db.from('baby_record_items').insert(items);
+                            if (insError) {
+                                if (prevItems.length) await db.from('baby_record_items').insert(prevItems);
+                                showToast('保存失败', 'error');
+                                return;
+                            }
+                        }
+
+                        lastSavedRecord.value[mealKey] = [...recordForm[mealKey]];
+                        const mealLabel = mealConfig.find(m => m.key === mealKey)?.label || '';
+                        showToast(mealLabel + ' 已保存', 'success');
+                    });
                 };
 
                 const saveRecord = async () => {
                     if (!db) return;
-                    syncStatus.value = 'syncing';
+                    await withSync(async () => {
+                        let recordId = lastSavedRecord.value?.id;
+                        if (!recordId) {
+                            const { data, error } = await db
+                                .from('baby_records')
+                                .upsert({ date: recordForm.date }, { onConflict: 'date' })
+                                .select()
+                                .single();
+                            if (error || !data) { showToast('保存失败', 'error'); return; }
+                            recordId = data.id;
+                        }
 
-                    let recordId = lastSavedRecord.value?.id;
-                    if (!recordId) {
-                        const { data, error } = await db.from('baby_records').upsert({ date: recordForm.date }, { onConflict: 'date' }).select().single();
-                        if (error) { showToast('保存失败', 'error'); syncStatus.value = 'online'; return; }
-                        recordId = data.id;
-                    }
+                        const prevItems = [];
+                        if (lastSavedRecord.value?.id === recordId) {
+                            mealTypes.forEach(mt => {
+                                (lastSavedRecord.value[mt] || []).forEach(ing => {
+                                    prevItems.push({ record_id: recordId, meal_type: mt, ingredient_id: ing.id });
+                                });
+                            });
+                        }
 
-                    // Clear all items for this record and re-insert
-                    await db.from('baby_record_items').delete().eq('record_id', recordId);
-                    const items = [];
-                    mealTypes.forEach(mt => {
-                        recordForm[mt].forEach(ing => {
-                            items.push({ record_id: recordId, meal_type: mt, ingredient_id: ing.id });
+                        const { error: delError } = await db.from('baby_record_items').delete().eq('record_id', recordId);
+                        if (delError) { showToast('保存失败', 'error'); return; }
+
+                        const items = [];
+                        mealTypes.forEach(mt => {
+                            recordForm[mt].forEach(ing => {
+                                items.push({ record_id: recordId, meal_type: mt, ingredient_id: ing.id });
+                            });
                         });
-                    });
-                    if (items.length) {
-                        const { error } = await db.from('baby_record_items').insert(items);
-                        if (error) { showToast('保存失败', 'error'); syncStatus.value = 'online'; return; }
-                    }
+                        if (items.length) {
+                            const { error: insError } = await db.from('baby_record_items').insert(items);
+                            if (insError) {
+                                if (prevItems.length) await db.from('baby_record_items').insert(prevItems);
+                                showToast('保存失败', 'error');
+                                return;
+                            }
+                        }
 
-                    lastSavedRecord.value = {
-                        id: recordId,
-                        breakfast: [...recordForm.breakfast], lunch: [...recordForm.lunch],
-                        dinner: [...recordForm.dinner], fruit: [...recordForm.fruit]
-                    };
-                    showToast('全天记录已保存', 'success');
-                    syncStatus.value = 'online';
+                        lastSavedRecord.value = {
+                            id: recordId,
+                            breakfast: [...recordForm.breakfast], lunch: [...recordForm.lunch],
+                            dinner: [...recordForm.dinner], fruit: [...recordForm.fruit]
+                        };
+                        showToast('全天记录已保存', 'success');
+                    });
                 };
 
                 const importFromMenu = () => {
@@ -755,7 +933,8 @@
                 const parseRecords = (data) => (data || []).map(rec => {
                     const grouped = { breakfast: [], lunch: [], dinner: [], fruit: [] };
                     (rec.baby_record_items || []).forEach(item => {
-                        if (grouped[item.meal_type]) grouped[item.meal_type].push(item.baby_ingredients.name);
+                        const ingName = item.baby_ingredients?.name;
+                        if (grouped[item.meal_type] && ingName) grouped[item.meal_type].push(ingName);
                     });
                     return {
                         id: rec.id, date: rec.date,
@@ -769,47 +948,53 @@
                 const loadHistory = async () => {
                     if (!db) return;
                     historyLoading.value = true;
-                    syncStatus.value = 'syncing';
-                    historyRecords.value = [];
-                    const { data, error } = await db
-                        .from('baby_records')
-                        .select('*, baby_record_items(meal_type, baby_ingredients(name))')
-                        .order('date', { ascending: false })
-                        .range(0, historyPageSize - 1);
-                    if (error) { showToast('加载历史失败', 'error'); syncStatus.value = 'online'; historyLoading.value = false; return; }
-                    historyRecords.value = parseRecords(data);
-                    hasMoreHistory.value = (data || []).length >= historyPageSize;
-                    syncStatus.value = 'online';
-                    historyLoading.value = false;
+                    await withSync(async () => {
+                        try {
+                            historyRecords.value = [];
+                            const { data, error } = await db
+                                .from('baby_records')
+                                .select('*, baby_record_items(meal_type, baby_ingredients(name))')
+                                .order('date', { ascending: false })
+                                .range(0, historyPageSize - 1);
+                            if (error) { showToast('加载历史失败', 'error'); return; }
+                            historyRecords.value = parseRecords(data);
+                            hasMoreHistory.value = (data || []).length >= historyPageSize;
+                        } finally {
+                            historyLoading.value = false;
+                        }
+                    });
                 };
 
                 const loadMoreHistory = async () => {
                     if (!db || historyLoading.value) return;
                     historyLoading.value = true;
-                    syncStatus.value = 'syncing';
-                    const from = historyRecords.value.length;
-                    const { data, error } = await db
-                        .from('baby_records')
-                        .select('*, baby_record_items(meal_type, baby_ingredients(name))')
-                        .order('date', { ascending: false })
-                        .range(from, from + historyPageSize - 1);
-                    if (error) { showToast('加载失败', 'error'); syncStatus.value = 'online'; historyLoading.value = false; return; }
-                    const newRecords = parseRecords(data);
-                    historyRecords.value.push(...newRecords);
-                    hasMoreHistory.value = (data || []).length >= historyPageSize;
-                    syncStatus.value = 'online';
-                    historyLoading.value = false;
+                    await withSync(async () => {
+                        try {
+                            const from = historyRecords.value.length;
+                            const { data, error } = await db
+                                .from('baby_records')
+                                .select('*, baby_record_items(meal_type, baby_ingredients(name))')
+                                .order('date', { ascending: false })
+                                .range(from, from + historyPageSize - 1);
+                            if (error) { showToast('加载失败', 'error'); return; }
+                            const newRecords = parseRecords(data);
+                            historyRecords.value.push(...newRecords);
+                            hasMoreHistory.value = (data || []).length >= historyPageSize;
+                        } finally {
+                            historyLoading.value = false;
+                        }
+                    });
                 };
-
-                const sortedHistory = computed(() => historyRecords.value);
 
                 const deleteRecord = async (record) => {
                     if (!confirm('确定删除？') || !db) return;
-                    syncStatus.value = 'syncing';
-                    await db.from('baby_records').delete().eq('id', record.id);
-                    historyRecords.value = historyRecords.value.filter(h => h.id !== record.id);
-                    showToast('已删除', 'success');
-                    syncStatus.value = 'online';
+                    await withSync(async () => {
+                        const { error } = await db.from('baby_records').delete().eq('id', record.id);
+                        if (error) { showToast('删除失败', 'error'); return; }
+                        historyRecords.value = historyRecords.value.filter(h => h.id !== record.id);
+                        showToast('已删除', 'success');
+                        loadStats();
+                    });
                 };
 
                 // ========== Stats (RPC) ==========
@@ -817,26 +1002,28 @@
                     if (!db) return;
                     statsLoading.value = true;
                     statsVisibleCount.value = 5;
-                    const now = new Date();
-                    let dateFrom;
-                    if (statsRange.value === 'week') {
-                        dateFrom = new Date(now.getTime() - 7 * 86400000);
-                    } else if (statsRange.value === 'month') {
-                        dateFrom = new Date(now.getFullYear(), now.getMonth(), 1);
-                    } else {
-                        dateFrom = new Date(now.getFullYear(), 0, 1);
-                    }
-                    const { data, error } = await db.rpc('get_ingredient_stats', {
-                        date_from: dateFrom.toISOString().split('T')[0],
-                        date_to: now.toISOString().split('T')[0]
-                    });
-                    if (error) {
-                        ingredientStats.value = [];
+                    try {
+                        const now = new Date();
+                        let dateFrom;
+                        if (statsRange.value === 'week') {
+                            dateFrom = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7);
+                        } else if (statsRange.value === 'month') {
+                            dateFrom = new Date(now.getFullYear(), now.getMonth(), 1);
+                        } else {
+                            dateFrom = new Date(now.getFullYear(), 0, 1);
+                        }
+                        const { data, error } = await db.rpc('get_ingredient_stats', {
+                            date_from: formatLocalDate(dateFrom),
+                            date_to: formatLocalDate(now)
+                        });
+                        if (error) {
+                            ingredientStats.value = [];
+                            return;
+                        }
+                        ingredientStats.value = data || [];
+                    } finally {
                         statsLoading.value = false;
-                        return;
                     }
-                    ingredientStats.value = data || [];
-                    statsLoading.value = false;
                 };
 
                 // ========== Helpers ==========
@@ -852,9 +1039,8 @@
                     if (ok) {
                         await loadIngredients();
                         await loadMenus();
-                        // Load grocery for current week start
                         if (weeklyMenu.value.length > 0) {
-                            await loadGrocery(weeklyMenu.value[0].date);
+                            await loadGrocery();
                         }
                         loadRecordByDate();
                     } else {
@@ -866,17 +1052,17 @@
                     tabs, currentTab, currentTabName, switchTab,
                     categoryNames, categoryIcons, syncStatus, toast,
                     ingredients, allIngredientsList, newIngredients, addIngredient, removeIngredient,
-                    weeklyMenu, generateMenu, generateMenuAI, aiGenerating, getDayOfWeek, formatMealDisplay, menuDayCount,
+                    weeklyMenu, generateMenu, generateMenuAI, aiGenerating, getDayOfWeek, formatMealDisplay, menuDayCount, loadMenus,
                     shoppingList, toggleGroceryCheck, triggerGroceryReplace,
                     replaceModal, confirmGroceryReplace,
                     recordForm, mealConfig, toggleRecordIngredient,
                     openPicker, togglePickerCat,
                     saveSingleMeal, hasMealChanged, saveRecord,
                     importFromMenu, loadRecordByDate,
-                    sortedHistory, deleteRecord, loadMoreHistory,
+                    deleteRecord, loadMoreHistory,
                     historyLoading, hasMoreHistory, historyRecords,
                     statsRange, ingredientStats, loadStats,
-                    visibleStats, hasMoreStats, showMoreStats, statsLoading
+                    visibleStats, maxStatCount, hasMoreStats, showMoreStats, statsLoading
                 }
             }
         }).mount('#app')
