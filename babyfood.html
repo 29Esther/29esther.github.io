@@ -59,6 +59,29 @@
                         <button @click="addIngredient(category)" class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold shadow-sm">添加</button>
                     </div>
                 </div>
+
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="font-bold text-teal-800 flex items-center">
+                            <span class="mr-2">⚙️</span>
+                            排餐设置
+                        </h2>
+                        <span class="text-[11px] text-slate-400">每餐蔬菜数量</span>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2">
+                        <div v-for="meal in mainMeals" :key="meal.key" class="bg-slate-50 rounded-xl p-2.5 flex flex-col items-center border border-slate-100">
+                            <span class="text-xs font-bold text-slate-600 mb-2">{{ meal.icon }} {{ meal.label }}</span>
+                            <div class="flex items-center gap-2">
+                                <button @click="updateVegCount(meal.key, -1)" :disabled="vegCounts[meal.key] <= 0"
+                                    class="w-7 h-7 rounded-lg bg-white border border-slate-200 text-slate-600 font-bold text-sm flex items-center justify-center active:scale-95 transition disabled:opacity-30">-</button>
+                                <span class="w-4 text-center text-sm font-black text-teal-700">{{ vegCounts[meal.key] }}</span>
+                                <button @click="updateVegCount(meal.key, 1)" :disabled="vegCounts[meal.key] >= 4"
+                                    class="w-7 h-7 rounded-lg bg-white border border-slate-200 text-slate-600 font-bold text-sm flex items-center justify-center active:scale-95 transition disabled:opacity-30">+</button>
+                            </div>
+                        </div>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-2.5 text-center">云端同步保存，将应用于智能排餐</p>
+                </div>
             </section>
 
             <section v-show="currentTab === 'menu'" class="space-y-4">
@@ -68,15 +91,29 @@
                         <select v-model.number="menuDayCount" @change="loadMenus" class="text-xs bg-slate-100 border-none rounded-xl px-2 py-2.5 font-bold text-slate-500">
                             <option v-for="n in 7" :key="n" :value="n">{{ n }}天</option>
                         </select>
-                        <button @click="generateMenu" :disabled="aiGenerating" title="本地随机排餐" class="bg-slate-100 text-slate-600 px-3 py-2.5 rounded-full text-sm font-bold active:scale-95 transition disabled:opacity-50">
-                            🎲
-                        </button>
-                        <button @click="generateMenuAI" :disabled="aiGenerating" class="bg-teal-600 text-white px-4 py-2.5 rounded-full text-sm font-bold shadow-lg active:scale-95 transition disabled:opacity-50">
+                        <button @click="generateMenuAI" :disabled="aiGenerating" class="bg-teal-600 text-white px-5 py-2.5 rounded-full text-sm font-bold shadow-lg active:scale-95 transition disabled:opacity-50">
                             <span v-if="aiGenerating">🧠 思考中...</span>
                             <span v-else>✨ 智能排餐</span>
                         </button>
                     </div>
                 </div>
+
+                <!-- One-line summary bar (tap to open AI note modal) -->
+                <button @click="openNoteModal" class="w-full bg-white rounded-2xl px-3.5 py-3 shadow-sm border border-slate-100 flex items-center justify-between gap-2 text-left active:scale-[0.99] transition">
+                    <div class="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
+                        <span class="text-xs font-bold bg-teal-50 text-teal-700 px-2 py-0.5 rounded-lg shrink-0">👶 {{ babyAgeLabel }}</span>
+                        <span v-if="babyProfile.allergies.length > 0" class="text-[11px] bg-rose-50 text-rose-600 px-2 py-0.5 rounded-lg shrink-0 max-w-[100px] truncate">
+                            🚫 {{ babyProfile.allergies.join('、') }}
+                        </span>
+                        <span v-if="aiNote" class="text-xs text-slate-600 truncate">
+                            📝 {{ aiNote }}
+                        </span>
+                        <span v-else class="text-xs text-slate-400 truncate">
+                            添加排餐备注
+                        </span>
+                    </div>
+                    <span class="text-[11px] font-bold text-teal-600 shrink-0">备注 ›</span>
+                </button>
 
                 <div v-for="day in weeklyMenu" :key="day.date" class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
                     <div class="flex justify-between border-b border-slate-50 pb-2 mb-3">
@@ -202,18 +239,19 @@
                     <span class="mr-2">🕒</span> 历史长河
                 </div>
                 <div v-if="historyRecords.length === 0 && !historyLoading" class="text-center text-slate-300 py-8 text-sm">暂无记录</div>
-                <div v-for="record in historyRecords" :key="record.id" class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 relative group overflow-hidden">
+                <div v-for="record in historyRecords" :key="record.id" @click="editHistoryRecord(record)" class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 relative group overflow-hidden cursor-pointer active:scale-[0.99] transition">
                     <div class="absolute left-0 top-0 w-1 h-full bg-teal-500"></div>
-                    <button @click="deleteRecord(record)" class="absolute top-4 right-4 text-slate-300 hover:text-red-400 transition-colors p-1">&times;</button>
-                    <div class="flex items-center mb-3">
+                    <button @click.stop="deleteRecord(record)" class="absolute top-4 right-4 text-slate-300 hover:text-red-400 transition-colors p-1">&times;</button>
+                    <div class="flex items-center mb-3 pr-8">
                         <span class="font-black text-slate-800 mr-2">{{ record.date }}</span>
                         <span class="text-[10px] bg-slate-100 text-slate-400 px-2 py-0.5 rounded-full font-bold">{{ getDayOfWeek(record.date) }}</span>
+                        <span class="ml-auto text-[10px] text-teal-500 font-bold">编辑 ›</span>
                     </div>
                     <div class="grid grid-cols-2 gap-x-4 gap-y-2 text-xs text-slate-500">
-                        <p class="flex items-center"><span class="mr-2">早</span><span class="text-slate-800 truncate" v-if="record.breakfastNames">{{ record.breakfastNames }}</span><span class="text-slate-800 truncate" v-else>未录入</span></p>
-                        <p class="flex items-center"><span class="mr-2">午</span><span class="text-slate-800 truncate" v-if="record.lunchNames">{{ record.lunchNames }}</span><span class="text-slate-800 truncate" v-else>未录入</span></p>
-                        <p class="flex items-center"><span class="mr-2">晚</span><span class="text-slate-800 truncate" v-if="record.dinnerNames">{{ record.dinnerNames }}</span><span class="text-slate-800 truncate" v-else>未录入</span></p>
-                        <p class="flex items-center"><span class="mr-2">果</span><span class="text-slate-800 truncate" v-if="record.fruitNames">{{ record.fruitNames }}</span><span class="text-slate-800 truncate" v-else>未录入</span></p>
+                        <p class="flex items-start"><span class="mr-2 shrink-0 text-slate-400 font-bold">早</span><span class="text-slate-800 break-words leading-relaxed" v-if="record.breakfastNames">{{ record.breakfastNames }}</span><span class="text-slate-300" v-else>未录入</span></p>
+                        <p class="flex items-start"><span class="mr-2 shrink-0 text-slate-400 font-bold">午</span><span class="text-slate-800 break-words leading-relaxed" v-if="record.lunchNames">{{ record.lunchNames }}</span><span class="text-slate-300" v-else>未录入</span></p>
+                        <p class="flex items-start"><span class="mr-2 shrink-0 text-slate-400 font-bold">晚</span><span class="text-slate-800 break-words leading-relaxed" v-if="record.dinnerNames">{{ record.dinnerNames }}</span><span class="text-slate-300" v-else>未录入</span></p>
+                        <p class="flex items-start"><span class="mr-2 shrink-0 text-slate-400 font-bold">果</span><span class="text-slate-800 break-words leading-relaxed" v-if="record.fruitNames">{{ record.fruitNames }}</span><span class="text-slate-300" v-else>未录入</span></p>
                     </div>
                 </div>
                 <div v-if="hasMoreHistory" class="flex justify-center mt-4">
@@ -224,6 +262,42 @@
                 </div>
             </section>
         </main>
+
+        <!-- AI Note modal -->
+        <div v-if="noteModal.show" class="fixed inset-0 z-[100] bg-black/40 flex items-end justify-center" @click.self="noteModal.show = false">
+            <div class="bg-white rounded-t-3xl w-full max-w-md p-6 pb-8 max-h-[80vh] overflow-y-auto space-y-4">
+                <div class="flex items-center justify-between">
+                    <h3 class="font-bold text-base text-slate-800">📝 AI 排餐备注</h3>
+                    <button @click="noteModal.show = false" class="text-slate-400 text-lg leading-none p-1">&times;</button>
+                </div>
+
+                <div>
+                    <div class="relative">
+                        <textarea v-model="noteModal.note" rows="3" placeholder="输入排餐偏好或本次要求，如：早餐快手好做、最近便秘多安排高纤维蔬菜..."
+                            class="w-full bg-slate-50 border border-slate-200 rounded-xl pl-3 pr-9 py-2.5 text-xs text-slate-700 leading-relaxed focus:outline-none focus:ring-2 focus:ring-teal-500 resize-none"></textarea>
+                        <button v-if="noteModal.note" @click="noteModal.note = ''" title="清空"
+                            class="absolute top-2 right-2 w-6 h-6 rounded-full bg-slate-200/80 text-slate-500 hover:bg-slate-300 flex items-center justify-center text-sm leading-none active:scale-90 transition">
+                            &times;
+                        </button>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5 mt-2">
+                        <button v-for="tag in quickNoteTags" :key="tag" @click="appendQuickNote(tag)"
+                            class="text-[11px] bg-slate-100 text-slate-600 px-2.5 py-1 rounded-lg active:bg-teal-500 active:text-white transition">
+                            + {{ tag }}
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex gap-2 pt-1">
+                    <button @click="saveNoteModal(false)" class="flex-1 bg-slate-100 text-slate-700 py-3 rounded-xl text-sm font-bold active:scale-95 transition">
+                        仅保存
+                    </button>
+                    <button @click="saveNoteModal(true)" :disabled="aiGenerating" class="flex-1 bg-teal-600 text-white py-3 rounded-xl text-sm font-bold shadow-md active:scale-95 transition disabled:opacity-50">
+                        ✨ 保存并排餐
+                    </button>
+                </div>
+            </div>
+        </div>
 
         <!-- Replace modal -->
         <div v-if="replaceModal.show" class="fixed inset-0 z-[100] bg-black/40 flex items-end justify-center" @click.self="replaceModal.show = false">
@@ -329,7 +403,171 @@
                     { key: 'dinner', label: '晚餐', icon: '🍚' },
                     { key: 'fruit', label: '水果加餐', icon: '🍎' }
                 ];
+                const mainMeals = mealConfig.slice(0, 3);
                 const mealTypes = ['breakfast', 'lunch', 'dinner', 'fruit'];
+
+                const VEG_COUNTS_KEY = 'babyfood_veg_counts';
+                const DEFAULT_BIRTH_DATE = '2025-05-17';
+                const clampVegCount = (n) => {
+                    const v = Number(n);
+                    return Number.isFinite(v) ? Math.max(0, Math.min(4, Math.round(v))) : 1;
+                };
+                const loadLocalVegCounts = () => {
+                    try {
+                        const raw = localStorage.getItem(VEG_COUNTS_KEY);
+                        if (raw) {
+                            const parsed = JSON.parse(raw);
+                            return {
+                                breakfast: clampVegCount(parsed.breakfast),
+                                lunch: clampVegCount(parsed.lunch),
+                                dinner: clampVegCount(parsed.dinner)
+                            };
+                        }
+                    } catch {}
+                    return { breakfast: 1, lunch: 1, dinner: 1 };
+                };
+                const vegCounts = reactive(loadLocalVegCounts());
+                const babyProfile = reactive({ birth_date: DEFAULT_BIRTH_DATE, allergies: [] });
+                const babyAgeLabel = computed(() => {
+                    const raw = babyProfile.birth_date || DEFAULT_BIRTH_DATE;
+                    const parts = raw.split('-').map(Number);
+                    if (parts.length !== 3 || parts.some(Number.isNaN)) return '宝宝';
+                    const [by, bm, bd] = parts;
+                    const now = new Date();
+                    let months = (now.getFullYear() - by) * 12 + (now.getMonth() - (bm - 1));
+                    if (now.getDate() < bd) months -= 1;
+                    months = Math.max(0, months);
+                    if (months >= 24) {
+                        const y = Math.floor(months / 12);
+                        const rem = months % 12;
+                        return rem ? `${y}岁${rem}个月` : `${y}岁`;
+                    }
+                    return `${months}个月`;
+                });
+                const aiNote = ref('');
+                const noteModal = reactive({ show: false, note: '' });
+                const quickNoteTags = ['便秘多纤维', '感冒清淡', '快手早餐', '多补铁'];
+
+                const openNoteModal = () => {
+                    noteModal.note = aiNote.value;
+                    noteModal.show = true;
+                };
+                const appendQuickNote = (tag) => {
+                    const curr = noteModal.note.trim();
+                    if (curr.includes(tag)) return;
+                    noteModal.note = curr ? `${curr}，${tag}` : tag;
+                };
+                const saveNoteModal = async (andGenerate = false) => {
+                    const cleaned = noteModal.note.trim();
+                    const ok = await saveConfigKey('ai_extra_note', { note: cleaned }, 'AI 排餐备注');
+                    if (!ok) return;
+                    aiNote.value = cleaned;
+                    noteModal.show = false;
+                    if (andGenerate) {
+                        await generateMenuAI();
+                    } else {
+                        showToast(cleaned ? '排餐备注已保存' : '排餐备注已清空', 'success');
+                    }
+                };
+
+                const saveConfigKey = async (key, value, description = '') => {
+                    if (!db) return false;
+                    let ok = false;
+                    await withSync(async () => {
+                        const payload = { key, value };
+                        if (description) payload.description = description;
+                        const { error } = await db.from('baby_config').upsert(payload, { onConflict: 'key' });
+                        if (error) {
+                            console.error('saveConfigKey error:', key, error);
+                            showToast('保存配置失败', 'error');
+                            return;
+                        }
+                        ok = true;
+                    });
+                    return ok;
+                };
+
+                const loadConfig = async () => {
+                    if (!db) return;
+                    await withSync(async () => {
+                        const { data, error } = await db.from('baby_config').select('key, value');
+                        if (error) {
+                            console.warn('loadConfig error:', error);
+                            return;
+                        }
+                        const map = {};
+                        (data || []).forEach(row => { map[row.key] = row.value; });
+
+                        if (map.veg_counts && typeof map.veg_counts === 'object') {
+                            vegCounts.breakfast = clampVegCount(map.veg_counts.breakfast);
+                            vegCounts.lunch = clampVegCount(map.veg_counts.lunch);
+                            vegCounts.dinner = clampVegCount(map.veg_counts.dinner);
+                            try {
+                                localStorage.setItem(VEG_COUNTS_KEY, JSON.stringify({
+                                    breakfast: vegCounts.breakfast,
+                                    lunch: vegCounts.lunch,
+                                    dinner: vegCounts.dinner
+                                }));
+                            } catch {}
+                        }
+
+                        if (map.baby_profile && typeof map.baby_profile === 'object') {
+                            babyProfile.birth_date = map.baby_profile.birth_date || DEFAULT_BIRTH_DATE;
+                            babyProfile.allergies = Array.isArray(map.baby_profile.allergies)
+                                ? map.baby_profile.allergies.map(s => String(s).trim()).filter(Boolean)
+                                : [];
+                        } else {
+                            await db.from('baby_config').upsert({
+                                key: 'baby_profile',
+                                value: { birth_date: DEFAULT_BIRTH_DATE, allergies: [] },
+                                description: '宝宝出生日期与过敏忌口食材'
+                            }, { onConflict: 'key', ignoreDuplicates: true });
+                        }
+
+                        if (map.ai_extra_note && typeof map.ai_extra_note === 'object') {
+                            const raw = map.ai_extra_note;
+                            if (typeof raw.note === 'string') {
+                                aiNote.value = raw.note;
+                            } else {
+                                aiNote.value = [raw.default_note, raw.temp_note]
+                                    .filter(s => typeof s === 'string' && s.trim())
+                                    .map(s => s.trim())
+                                    .join('，');
+                            }
+                        } else {
+                            await db.from('baby_config').upsert({
+                                key: 'ai_extra_note',
+                                value: { note: '' },
+                                description: 'AI 排餐备注'
+                            }, { onConflict: 'key', ignoreDuplicates: true });
+                        }
+                    });
+                };
+
+                let vegSaveTimer = null;
+                const flushVegCountsSave = async () => {
+                    clearTimeout(vegSaveTimer);
+                    vegSaveTimer = null;
+                    await saveConfigKey('veg_counts', {
+                        breakfast: vegCounts.breakfast,
+                        lunch: vegCounts.lunch,
+                        dinner: vegCounts.dinner
+                    }, '早/午/晚每餐蔬菜数量');
+                };
+                const updateVegCount = (mealKey, delta) => {
+                    const next = clampVegCount(vegCounts[mealKey] + delta);
+                    if (next === vegCounts[mealKey]) return;
+                    vegCounts[mealKey] = next;
+                    try {
+                        localStorage.setItem(VEG_COUNTS_KEY, JSON.stringify({
+                            breakfast: vegCounts.breakfast,
+                            lunch: vegCounts.lunch,
+                            dinner: vegCounts.dinner
+                        }));
+                    } catch {}
+                    clearTimeout(vegSaveTimer);
+                    vegSaveTimer = setTimeout(flushVegCountsSave, 300);
+                };
 
                 const categoryNames = { vegetables: '蔬菜类', fruits: '水果类', staples: '主食类', meats: '肉蛋海鲜' };
                 const categoryIcons = { vegetables: '🥕', fruits: '🍓', staples: '🌾', meats: '🍗' };
@@ -500,65 +738,23 @@
                     return true;
                 };
 
-                const generateMenu = async () => {
-                    if (!db) return;
-                    if (allIngredientsList.value.length === 0) {
-                        showToast('请先在食材库添加食材', 'error');
-                        return;
-                    }
-                    await withSync(async () => {
-                        try {
-                            const shuffle = (arr) => {
-                                const a = [...arr];
-                                for (let i = a.length - 1; i > 0; i--) {
-                                    const j = Math.floor(Math.random() * (i + 1));
-                                    [a[i], a[j]] = [a[j], a[i]];
-                                }
-                                return a;
-                            };
-
-                            const pools = {};
-                            ['vegetables', 'staples', 'meats', 'fruits'].forEach(cat => {
-                                pools[cat] = shuffle(ingredients[cat]);
-                                pools[cat]._idx = 0;
-                            });
-                            const getRotatedItem = (cat) => {
-                                const pool = pools[cat];
-                                if (!pool || pool.length === 0) return null;
-                                const item = pool[pool._idx % pool.length];
-                                pool._idx++;
-                                return item;
-                            };
-
-                            const today = new Date();
-                            const menuDays = [];
-                            for (let i = 0; i < menuDayCount.value; i++) {
-                                const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
-                                const dateStr = formatLocalDate(d);
-                                const b = [getRotatedItem('meats'), getRotatedItem('vegetables'), getRotatedItem('staples')].filter(Boolean);
-                                const l = [getRotatedItem('meats'), getRotatedItem('vegetables'), getRotatedItem('staples')].filter(Boolean);
-                                const din = [getRotatedItem('meats'), getRotatedItem('vegetables'), getRotatedItem('staples')].filter(Boolean);
-                                const f = [getRotatedItem('fruits')].filter(Boolean);
-                                menuDays.push({ date: dateStr, breakfast: b, lunch: l, dinner: din, fruit: f });
-                            }
-
-                            await saveMenuDays(menuDays);
-                            showToast('随机排餐完成！', 'success');
-                        } catch (e) {
-                            console.error('generateMenu error:', e);
-                            showToast('排餐失败: ' + (e.message || '网络异常'), 'error');
-                        }
-                    });
-                };
-
                 // ========== AI Menu Generation ==========
                 const generateMenuAI = async () => {
                     if (!db) return;
                     aiGenerating.value = true;
                     await withSync(async () => {
                         try {
+                            if (vegSaveTimer) await flushVegCountsSave();
                             const { data: aiResult, error } = await db.functions.invoke('smooth-action', {
-                                body: { days: menuDayCount.value }
+                                body: {
+                                    days: menuDayCount.value,
+                                    vegCounts: {
+                                        breakfast: vegCounts.breakfast,
+                                        lunch: vegCounts.lunch,
+                                        dinner: vegCounts.dinner
+                                    },
+                                    extraNote: aiNote.value.trim()
+                                }
                             });
 
                             if (error || !Array.isArray(aiResult?.plan) || aiResult.plan.length === 0) {
@@ -578,9 +774,16 @@
                                 if (!found) missingNames.push(trimmed);
                                 return found || null;
                             };
+                            const resolveList = (val) => {
+                                if (!val) return [];
+                                const arr = Array.isArray(val)
+                                    ? val
+                                    : (typeof val === 'string' ? val.split(/[,，、]/).map(s => s.trim()).filter(Boolean) : []);
+                                return arr.map(resolve).filter(Boolean);
+                            };
                             const makeMeal = (meal) => {
                                 if (!meal) return [];
-                                return [resolve(meal.meats), resolve(meal.vegetables), resolve(meal.staples)].filter(Boolean);
+                                return [resolve(meal.meats), ...resolveList(meal.vegetables), resolve(meal.staples)].filter(Boolean);
                             };
 
                             const menuDays = aiResult.plan.slice(0, menuDayCount.value).map((day, i) => {
@@ -986,6 +1189,13 @@
                     });
                 };
 
+                const editHistoryRecord = (record) => {
+                    recordForm.date = record.date;
+                    currentTab.value = 'record';
+                    loadRecordByDate();
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                };
+
                 const deleteRecord = async (record) => {
                     if (!confirm('确定删除？') || !db) return;
                     await withSync(async () => {
@@ -1037,7 +1247,7 @@
                 onMounted(async () => {
                     const ok = initSupabase();
                     if (ok) {
-                        await loadIngredients();
+                        await Promise.all([loadIngredients(), loadConfig()]);
                         await loadMenus();
                         if (weeklyMenu.value.length > 0) {
                             await loadGrocery();
@@ -1052,14 +1262,16 @@
                     tabs, currentTab, currentTabName, switchTab,
                     categoryNames, categoryIcons, syncStatus, toast,
                     ingredients, allIngredientsList, newIngredients, addIngredient, removeIngredient,
-                    weeklyMenu, generateMenu, generateMenuAI, aiGenerating, getDayOfWeek, formatMealDisplay, menuDayCount, loadMenus,
+                    mainMeals, vegCounts, updateVegCount,
+                    babyProfile, babyAgeLabel, aiNote, noteModal, quickNoteTags, openNoteModal, appendQuickNote, saveNoteModal,
+                    weeklyMenu, generateMenuAI, aiGenerating, getDayOfWeek, formatMealDisplay, menuDayCount, loadMenus,
                     shoppingList, toggleGroceryCheck, triggerGroceryReplace,
                     replaceModal, confirmGroceryReplace,
                     recordForm, mealConfig, toggleRecordIngredient,
                     openPicker, togglePickerCat,
                     saveSingleMeal, hasMealChanged, saveRecord,
                     importFromMenu, loadRecordByDate,
-                    deleteRecord, loadMoreHistory,
+                    editHistoryRecord, deleteRecord, loadMoreHistory,
                     historyLoading, hasMoreHistory, historyRecords,
                     statsRange, ingredientStats, loadStats,
                     visibleStats, maxStatCount, hasMoreStats, showMoreStats, statsLoading
