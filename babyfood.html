@@ -92,7 +92,7 @@
                             <option v-for="n in 7" :key="n" :value="n">{{ n }}天</option>
                         </select>
                         <button @click="generateMenuAI" :disabled="aiGenerating" class="bg-teal-600 text-white px-5 py-2.5 rounded-full text-sm font-bold shadow-lg active:scale-95 transition disabled:opacity-50">
-                            <span v-if="aiGenerating">🧠 思考中...</span>
+                            <span v-if="aiGenerating">🧠 思考中 {{ aiElapsedSec }}s...</span>
                             <span v-else>✨ 智能排餐</span>
                         </button>
                     </div>
@@ -170,15 +170,31 @@
 
                 <div v-if="weeklyMenu.length > 0" class="mt-8">
                     <h2 class="font-bold text-lg mb-4 text-slate-700 px-1">采购清单</h2>
-                    <div v-for="(items, cat) in shoppingList" :key="cat" class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 mb-4">
+                    <div v-for="(items, cat) in shoppingList" :key="cat" v-show="items.length > 0" class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 mb-4">
                         <h3 class="font-bold text-teal-600 text-xs mb-4 flex items-center uppercase tracking-widest">{{ categoryNames[cat] }}</h3>
                         <div class="space-y-4">
-                            <div v-for="item in items" :key="item.ingredient_id" class="flex items-center justify-between">
-                                <label class="flex items-center flex-1">
-                                    <input type="checkbox" :checked="item.checked" @change="toggleGroceryCheck(item)" class="w-5 h-5 rounded-full border-slate-300 text-teal-600 focus:ring-teal-500 transition-all">
-                                    <span :class="['ml-3 text-sm transition-all font-medium', item.checked ? 'line-through text-slate-300' : 'text-slate-700']">{{ item.name }}</span>
-                                </label>
-                                <button @click="triggerGroceryReplace(item)" class="text-[10px] bg-slate-100 text-slate-500 px-3 py-1.5 rounded-lg active:bg-slate-200">替换</button>
+                            <div v-for="item in items" :key="item.ingredient_id">
+                                <div class="flex items-center justify-between gap-2">
+                                    <label class="flex items-center flex-1 min-w-0">
+                                        <input type="checkbox" :checked="item.checked" @change="toggleGroceryCheck(item)" class="w-5 h-5 rounded-full border-slate-300 text-teal-600 focus:ring-teal-500 transition-all shrink-0">
+                                        <span :class="['ml-3 text-sm transition-all font-medium truncate', item.checked ? 'line-through text-slate-300' : 'text-slate-700']">{{ item.name }}</span>
+                                        <span v-if="getGroceryUsage(item.ingredient_id, item.name).length > 0"
+                                            :class="['ml-1.5 text-[10px] px-1.5 py-0.5 rounded-md font-bold shrink-0', item.checked ? 'bg-slate-50 text-slate-300' : 'bg-teal-50 text-teal-600']">
+                                            {{ getGroceryUsage(item.ingredient_id, item.name).length }}顿
+                                        </span>
+                                    </label>
+                                    <button @click="triggerGroceryReplace(item)" class="text-[10px] bg-slate-100 text-slate-500 px-3 py-1.5 rounded-lg active:bg-slate-200 shrink-0">替换</button>
+                                </div>
+                                <div v-if="getGroceryUsage(item.ingredient_id, item.name).length > 0" class="ml-8 mt-1.5 flex flex-wrap gap-1.5">
+                                    <button v-for="(u, uIdx) in getGroceryUsage(item.ingredient_id, item.name)" :key="uIdx" type="button"
+                                        @click="u.hasRecipe && openRecipeModal(u.day, u.mealKey)"
+                                        :class="['text-[11px] text-left px-2 py-0.5 rounded-lg leading-snug transition',
+                                            item.checked
+                                            ? 'bg-slate-50 text-slate-300'
+                                            : (u.hasRecipe ? 'bg-slate-50 text-slate-500 active:bg-teal-50 active:text-teal-700 cursor-pointer' : 'bg-slate-50 text-slate-400 cursor-default')]">
+                                        <span class="font-bold text-slate-400 mr-1">{{ u.when }}</span>{{ u.dish || '已排餐' }}
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -648,6 +664,30 @@
                     recipeModal.method = rec.method || rec.dish || '';
                     recipeModal.show = true;
                 };
+                const getGroceryUsage = (ingredientId, ingredientName) => {
+                    const usages = [];
+                    const mealShort = { breakfast: '早', lunch: '午', dinner: '晚', fruit: '果' };
+                    weeklyMenu.value.forEach(day => {
+                        mealTypes.forEach(mt => {
+                            const list = day[mt] || [];
+                            const matched = list.some(i =>
+                                (typeof i === 'object' && (i.ingredient_id === ingredientId || i.name === ingredientName)) ||
+                                i === ingredientName
+                            );
+                            if (matched) {
+                                const rec = getMealRecipe(day.date, mt);
+                                usages.push({
+                                    day,
+                                    mealKey: mt,
+                                    when: `${getDayOfWeek(day.date)}${mealShort[mt]}`,
+                                    dish: rec?.dish || '',
+                                    hasRecipe: Boolean(rec)
+                                });
+                            }
+                        });
+                    });
+                    return usages;
+                };
                 const noteModal = reactive({ show: false, note: '' });
                 const quickNoteTags = ['便秘多纤维', '感冒清淡', '快手早餐', '多补铁'];
 
@@ -790,6 +830,8 @@
                 const weeklyMenu = ref([]);
                 const menuDayCount = ref(5);
                 const aiGenerating = ref(false);
+                const aiElapsedSec = ref(0);
+                let aiElapsedTimer = null;
                 const currentGroceryDate = ref(null);
                 const historyRecords = ref([]);
                 const historyLoading = ref(false);
@@ -1161,6 +1203,9 @@
                 const generateMenuAI = async () => {
                     if (!db) return;
                     aiGenerating.value = true;
+                    aiElapsedSec.value = 0;
+                    clearInterval(aiElapsedTimer);
+                    aiElapsedTimer = setInterval(() => { aiElapsedSec.value++; }, 1000);
                     await withSync(async () => {
                         try {
                             if (vegSaveTimer) await flushVegCountsSave();
@@ -1185,11 +1230,13 @@
 
                             const today = new Date();
                             const missingNames = [];
+                            const stripEmoji = (s) => s.replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/gu, '').trim();
                             const resolve = (name) => {
                                 if (!name || typeof name !== 'string') return null;
                                 const trimmed = name.trim();
                                 if (!trimmed) return null;
-                                const found = allIngredientsList.value.find(ig => ig.name.trim() === trimmed);
+                                const found = allIngredientsList.value.find(ig => ig.name.trim() === trimmed)
+                                    || allIngredientsList.value.find(ig => stripEmoji(ig.name) === stripEmoji(trimmed));
                                 if (!found) missingNames.push(trimmed);
                                 return found || null;
                             };
@@ -1256,6 +1303,8 @@
                             console.error('generateMenuAI error:', e);
                             showToast('AI排餐出错: ' + (e.message || '网络异常'), 'error');
                         } finally {
+                            clearInterval(aiElapsedTimer);
+                            aiElapsedTimer = null;
                             aiGenerating.value = false;
                         }
                     });
@@ -1837,8 +1886,8 @@
                     ingredients, allIngredientsList, newIngredients, addIngredient, removeIngredient,
                     mainMeals, vegCounts, updateVegCount,
                     babyProfile, babyAgeLabel, aiNote, noteModal, quickNoteTags, openNoteModal, appendQuickNote, saveNoteModal,
-                    getMealRecipe, recipeModal, openRecipeModal,
-                    weeklyMenu, generateMenuAI, aiGenerating, getDayOfWeek, formatMealDisplay, menuDayCount, loadMenus,
+                    getMealRecipe, recipeModal, openRecipeModal, getGroceryUsage,
+                    weeklyMenu, generateMenuAI, aiGenerating, aiElapsedSec, getDayOfWeek, formatMealDisplay, menuDayCount, loadMenus,
                     shoppingList, toggleGroceryCheck, triggerGroceryReplace,
                     replaceModal, confirmGroceryReplace,
                     recordForm, mealConfig, historyMealLabels, feedbackOptions, ratingEmojiMap, recordFeedback, toggleMealRating, getEffectiveItemRating, cycleItemRating, getItemChipClass, getHistoryFeedback, formatHistoryMealWithItems, toggleRecordIngredient,
