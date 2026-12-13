@@ -208,14 +208,19 @@
                                     <span v-else>已保存</span>
                                 </button>
                             </div>
-                            <!-- Selected tags -->
-                            <div class="flex flex-wrap gap-1.5 mb-2 min-h-[28px]">
-                                <span v-for="ing in recordForm[meal.key]" :key="ing.id" class="bg-teal-500 text-white px-2 py-0.5 rounded-lg text-xs font-medium flex items-center">
+                            <!-- Selected tags (tap tag to cycle per-ingredient rating) -->
+                            <div class="flex flex-wrap gap-1.5 mb-1.5 min-h-[28px]">
+                                <span v-for="ing in recordForm[meal.key]" :key="ing.id"
+                                    @click="cycleItemRating(meal.key, ing.name)"
+                                    :class="['px-2 py-0.5 rounded-lg text-xs font-medium flex items-center cursor-pointer select-none active:scale-95 transition',
+                                        getItemChipClass(meal.key, ing.name)]">
+                                    <span v-if="getEffectiveItemRating(meal.key, ing.name)" class="mr-1">{{ ratingEmojiMap[getEffectiveItemRating(meal.key, ing.name)] }}</span>
                                     {{ ing.name }}
-                                    <button @click="toggleRecordIngredient(meal.key, ing)" class="ml-1 opacity-70 hover:opacity-100">&times;</button>
+                                    <button @click.stop="toggleRecordIngredient(meal.key, ing)" class="ml-1 opacity-70 hover:opacity-100">&times;</button>
                                 </span>
                                 <span v-if="!recordForm[meal.key].length" class="text-slate-300 text-xs py-0.5">点击下方分类选择食材</span>
                             </div>
+                            <p v-if="recordForm[meal.key].length" class="text-[10px] text-slate-400 mb-2">点下方整餐表情可全选，轻点单个食材可单独覆盖</p>
                             <!-- Category accordion picker -->
                             <div class="space-y-1">
                                 <div v-for="catKey in (meal.key === 'fruit' ? ['fruits'] : ['vegetables', 'staples', 'meats'])" :key="catKey">
@@ -236,6 +241,21 @@
                                         </button>
                                     </div>
                                 </div>
+                            </div>
+                            <!-- Simple meal feedback row (always visible; enabled once ingredients are selected) -->
+                            <div class="flex items-center gap-1.5 mt-2">
+                                <button v-for="opt in feedbackOptions" :key="opt.value" type="button"
+                                    @click="toggleMealRating(meal.key, opt.value)"
+                                    :disabled="recordForm[meal.key].length === 0"
+                                    :title="opt.label"
+                                    :class="['px-2 py-1 rounded-lg text-xs border transition active:scale-95 shrink-0 disabled:opacity-40 disabled:cursor-not-allowed',
+                                        recordFeedback[meal.key].rating === opt.value
+                                        ? 'bg-teal-50 border-teal-400 text-teal-700 font-bold'
+                                        : 'bg-slate-50 border-slate-100 text-slate-400']">
+                                    {{ opt.emoji }}
+                                </button>
+                                <input v-model="recordFeedback[meal.key].note" type="text" :disabled="recordForm[meal.key].length === 0" placeholder="备注（如做法/进食情况）"
+                                    class="flex-1 min-w-0 bg-slate-50 border border-slate-100 rounded-lg px-2.5 py-1 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-teal-500 disabled:opacity-40 disabled:cursor-not-allowed">
                             </div>
                         </div>
                     </div>
@@ -275,6 +295,29 @@
                     </div>
                 </div>
 
+                <!-- Neglected ingredients in last 14 days -->
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
+                    <div class="flex justify-between items-center mb-3">
+                        <h2 class="font-black text-slate-700 tracking-tight">🌿 两周没吃过</h2>
+                        <span v-if="neglectedLoaded" class="text-xs font-bold text-amber-600 bg-amber-50 px-2.5 py-1 rounded-lg">
+                            {{ neglectedTotalCount }}种
+                        </span>
+                    </div>
+                    <div v-if="neglectedLoaded && neglectedTotalCount === 0" class="text-center text-slate-400 py-3 text-xs">
+                        近两周食材库全部轮换过一遍啦 👍
+                    </div>
+                    <div v-else-if="neglectedLoaded" class="space-y-2.5">
+                        <div v-for="(items, cat) in neglectedByCategory" :key="cat" class="flex items-start gap-2">
+                            <span class="text-sm shrink-0 mt-0.5" :title="categoryNames[cat]">{{ categoryIcons[cat] }}</span>
+                            <div class="flex flex-wrap gap-1.5">
+                                <span v-for="ing in items" :key="ing.id" class="bg-amber-50/80 text-amber-800 border border-amber-100 px-2 py-0.5 rounded-lg text-xs font-medium">
+                                    {{ ing.name }}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="px-1 mt-6 mb-2 flex items-center text-slate-400 font-black text-xs uppercase tracking-widest">
                     <span class="mr-2">🕒</span> 历史长河
                 </div>
@@ -288,10 +331,15 @@
                         <span class="ml-auto text-[10px] text-teal-500 font-bold">编辑 ›</span>
                     </div>
                     <div class="grid grid-cols-2 gap-x-4 gap-y-2 text-xs text-slate-500">
-                        <p class="flex items-start"><span class="mr-2 shrink-0 text-slate-400 font-bold">早</span><span class="text-slate-800 break-words leading-relaxed" v-if="record.breakfastNames">{{ record.breakfastNames }}</span><span class="text-slate-300" v-else>未录入</span></p>
-                        <p class="flex items-start"><span class="mr-2 shrink-0 text-slate-400 font-bold">午</span><span class="text-slate-800 break-words leading-relaxed" v-if="record.lunchNames">{{ record.lunchNames }}</span><span class="text-slate-300" v-else>未录入</span></p>
-                        <p class="flex items-start"><span class="mr-2 shrink-0 text-slate-400 font-bold">晚</span><span class="text-slate-800 break-words leading-relaxed" v-if="record.dinnerNames">{{ record.dinnerNames }}</span><span class="text-slate-300" v-else>未录入</span></p>
-                        <p class="flex items-start"><span class="mr-2 shrink-0 text-slate-400 font-bold">果</span><span class="text-slate-800 break-words leading-relaxed" v-if="record.fruitNames">{{ record.fruitNames }}</span><span class="text-slate-300" v-else>未录入</span></p>
+                        <p v-for="m in historyMealLabels" :key="m.key" class="flex items-start">
+                            <span class="mr-2 shrink-0 text-slate-400 font-bold">{{ m.short }}</span>
+                            <span class="break-words leading-relaxed" v-if="record[m.field] || getHistoryFeedback(record.date, m.key)">
+                                <span v-if="getHistoryFeedback(record.date, m.key)?.emoji" class="mr-1">{{ getHistoryFeedback(record.date, m.key).emoji }}</span>
+                                <span class="text-slate-800">{{ formatHistoryMealWithItems(record.date, m.key, record[m.field]) || '-' }}</span>
+                                <span v-if="getHistoryFeedback(record.date, m.key)?.note" class="text-slate-400">（{{ getHistoryFeedback(record.date, m.key).note }}）</span>
+                            </span>
+                            <span class="text-slate-300" v-else>未录入</span>
+                        </p>
                     </div>
                 </div>
                 <div v-if="hasMoreHistory" class="flex justify-center mt-4">
@@ -299,6 +347,59 @@
                         <span v-if="historyLoading">加载中...</span>
                         <span v-else>加载更多</span>
                     </button>
+                </div>
+
+                <!-- Ingredient preference trend chart -->
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 mt-6">
+                    <div class="flex justify-between items-center gap-2 mb-3">
+                        <h2 class="font-black text-slate-700 tracking-tight shrink-0">📈 食材喜好趋势</h2>
+                        <select v-model="trendIngredient" @change="selectedTrendIdx = -1" class="text-xs bg-slate-100 border-none rounded-xl px-3 py-2 font-bold text-slate-600 max-w-[160px] truncate">
+                            <option value="" disabled>选择食材</option>
+                            <option v-for="opt in trendIngredientOptions" :key="opt.name" :value="opt.name">
+                                {{ opt.name }}{{ opt.count > 0 ? ` (${opt.count}次)` : '' }}
+                            </option>
+                        </select>
+                    </div>
+
+                    <div v-if="trendChartPoints.length === 0" class="text-center text-slate-400 py-6 text-xs">
+                        该食材暂无喜好记录，在「记一笔」轻点食材即可标记 😋 / 😐 / 🙅
+                    </div>
+                    <div v-else>
+                        <div class="flex items-center justify-between text-[11px] text-slate-400 mb-2">
+                            <span>近 {{ trendChartPoints.length }} 次记录</span>
+                            <span class="flex items-center gap-2 font-bold">
+                                <span class="text-emerald-600">😋 {{ trendSummary.like }}</span>
+                                <span class="text-amber-500">😐 {{ trendSummary.ok }}</span>
+                                <span class="text-rose-500">🙅 {{ trendSummary.dislike }}</span>
+                            </span>
+                        </div>
+                        <svg viewBox="0 0 320 132" class="w-full h-36 overflow-visible">
+                            <!-- Guide lines -->
+                            <line x1="36" y1="22" x2="306" y2="22" stroke="#ecfdf5" stroke-width="1.5" stroke-dasharray="3 3" />
+                            <line x1="36" y1="60" x2="306" y2="60" stroke="#fef3c7" stroke-width="1.5" stroke-dasharray="3 3" />
+                            <line x1="36" y1="98" x2="306" y2="98" stroke="#ffe4e6" stroke-width="1.5" stroke-dasharray="3 3" />
+                            <!-- Y-axis emojis -->
+                            <text x="16" y="26" text-anchor="middle" font-size="13">😋</text>
+                            <text x="16" y="64" text-anchor="middle" font-size="13">😐</text>
+                            <text x="16" y="102" text-anchor="middle" font-size="13">🙅</text>
+                            <!-- Trend line -->
+                            <polyline v-if="trendChartPoints.length > 1" :points="trendPolylinePoints" fill="none" stroke="#14b8a6" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+                            <!-- Data dots -->
+                            <g v-for="(pt, idx) in trendChartPoints" :key="idx" @click="selectedTrendIdx = idx" class="cursor-pointer">
+                                <circle v-if="(selectedTrendIdx >= 0 ? selectedTrendIdx : trendChartPoints.length - 1) === idx" :cx="pt.x" :cy="pt.y" r="9" :fill="pt.color" opacity="0.2" />
+                                <circle :cx="pt.x" :cy="pt.y" r="5" :fill="pt.color" stroke="#ffffff" stroke-width="2" />
+                            </g>
+                            <!-- X-axis date labels -->
+                            <text v-for="lbl in trendXLabels" :key="lbl.idx" :x="lbl.x" y="124" text-anchor="middle" font-size="10" fill="#94a3b8">{{ lbl.text }}</text>
+                        </svg>
+                        <div v-if="selectedTrendPoint" class="mt-2 bg-slate-50 rounded-xl px-3 py-2 text-xs text-slate-600 flex items-center justify-between gap-2">
+                            <span class="shrink-0 font-bold text-slate-700">{{ selectedTrendPoint.date.slice(5) }} {{ selectedTrendPoint.mealLabel }}</span>
+                            <span class="truncate">
+                                {{ selectedTrendPoint.emoji }} {{ selectedTrendPoint.ratingLabel }}
+                                <span v-if="selectedTrendPoint.note" class="text-slate-400">· {{ selectedTrendPoint.note }}</span>
+                            </span>
+                        </div>
+                    </div>
                 </div>
             </section>
         </main>
@@ -458,7 +559,7 @@
                 const currentTabName = computed(() => tabs.find(t => t.id === currentTab.value)?.name || '');
                 const switchTab = async (id) => {
                     currentTab.value = id;
-                    if (id === 'history') { loadHistory(); loadStats(); }
+                    if (id === 'history') { loadHistory(); loadStats(); loadNeglectedIngredients(); loadTrendData(); }
                     if (id === 'record') loadRecordByDate();
                     if (id === 'menu') {
                         await loadMenus();
@@ -472,6 +573,18 @@
                     { key: 'dinner', label: '晚餐', icon: '🍚' },
                     { key: 'fruit', label: '水果加餐', icon: '🍎' }
                 ];
+                const historyMealLabels = [
+                    { key: 'breakfast', short: '早', field: 'breakfastNames' },
+                    { key: 'lunch', short: '午', field: 'lunchNames' },
+                    { key: 'dinner', short: '晚', field: 'dinnerNames' },
+                    { key: 'fruit', short: '果', field: 'fruitNames' }
+                ];
+                const feedbackOptions = [
+                    { value: 'like', emoji: '😋', label: '爱吃' },
+                    { value: 'ok', emoji: '😐', label: '一般' },
+                    { value: 'dislike', emoji: '🙅', label: '抗拒' }
+                ];
+                const ratingEmojiMap = { like: '😋', ok: '😐', dislike: '🙅' };
                 const mainMeals = mealConfig.slice(0, 3);
                 const mealTypes = ['breakfast', 'lunch', 'dinner', 'fruit'];
 
@@ -635,6 +748,10 @@
                         if (map.menu_recipes && typeof map.menu_recipes === 'object') {
                             menuRecipes.value = map.menu_recipes;
                         }
+
+                        if (map.meal_feedback && typeof map.meal_feedback === 'object') {
+                            mealFeedback.value = map.meal_feedback;
+                        }
                     });
                 };
 
@@ -682,6 +799,214 @@
                     date: formatLocalDate(),
                     breakfast: [], lunch: [], dinner: [], fruit: []
                 });
+                const mealFeedback = ref({});
+                const ratingCycle = ['', 'like', 'ok', 'dislike'];
+                const ratingMeta = {
+                    like: { emoji: '😋', label: '爱吃', y: 22, color: '#10b981' },
+                    ok: { emoji: '😐', label: '一般', y: 60, color: '#f59e0b' },
+                    dislike: { emoji: '🙅', label: '抗拒', y: 98, color: '#f43f5e' }
+                };
+                const emptyFeedbackDay = () => ({
+                    breakfast: { rating: '', note: '', items: {} },
+                    lunch: { rating: '', note: '', items: {} },
+                    dinner: { rating: '', note: '', items: {} },
+                    fruit: { rating: '', note: '', items: {} }
+                });
+                const recordFeedback = reactive(emptyFeedbackDay());
+                const lastSavedFeedback = ref(emptyFeedbackDay());
+                const toggleMealRating = (mealKey, val) => {
+                    if (recordForm[mealKey].length === 0) return;
+                    const next = recordFeedback[mealKey].rating === val ? '' : val;
+                    recordFeedback[mealKey].rating = next;
+                    recordFeedback[mealKey].items = {};
+                };
+                const getEffectiveItemRating = (mealKey, ingName) => {
+                    return recordFeedback[mealKey].items[ingName] || recordFeedback[mealKey].rating || '';
+                };
+                const cycleItemRating = (mealKey, ingName) => {
+                    const items = recordFeedback[mealKey].items;
+                    const mealRating = recordFeedback[mealKey].rating || '';
+                    const curr = items[ingName] || mealRating || '';
+                    const cycle = mealRating ? ['like', 'ok', 'dislike'] : ratingCycle;
+                    const idx = cycle.indexOf(curr);
+                    const next = cycle[(idx + 1) % cycle.length];
+                    if (!next || next === mealRating) delete items[ingName];
+                    else items[ingName] = next;
+                };
+                const getItemChipClass = (mealKey, ingName) => {
+                    const r = getEffectiveItemRating(mealKey, ingName);
+                    if (r === 'like') return 'bg-emerald-500 text-white';
+                    if (r === 'ok') return 'bg-amber-400 text-white';
+                    if (r === 'dislike') return 'bg-rose-500 text-white';
+                    return 'bg-teal-500 text-white';
+                };
+                const getHistoryFeedback = (date, mealKey) => {
+                    const entry = mealFeedback.value?.[date]?.[mealKey];
+                    if (!entry) return null;
+                    const hasItems = entry.items && Object.keys(entry.items).length > 0;
+                    if (!entry.rating && !entry.note && !hasItems) return null;
+                    return { emoji: ratingEmojiMap[entry.rating] || '', note: entry.note || '', items: entry.items || {} };
+                };
+                const formatHistoryMealWithItems = (date, mealKey, namesStr) => {
+                    if (!namesStr) return '';
+                    const itemMap = mealFeedback.value?.[date]?.[mealKey]?.items || {};
+                    if (Object.keys(itemMap).length === 0) return namesStr;
+                    return namesStr.split(', ').map(n => {
+                        const emoji = ratingEmojiMap[itemMap[n]];
+                        return emoji ? `${emoji}${n}` : n;
+                    }).join(', ');
+                };
+                const persistMealFeedback = async (date, keys) => {
+                    const cutoff = formatLocalDate(new Date(Date.now() - 180 * 86400000));
+                    const nextAll = {};
+                    Object.entries(mealFeedback.value || {}).forEach(([dt, val]) => {
+                        if (dt >= cutoff && val && typeof val === 'object') nextAll[dt] = { ...val };
+                    });
+                    const dayObj = { ...(nextAll[date] || {}) };
+                    keys.forEach(mk => {
+                        const selectedNames = new Set((recordForm[mk] || []).map(i => i.name));
+                        if (selectedNames.size === 0) {
+                            delete dayObj[mk];
+                            return;
+                        }
+                        const rating = recordFeedback[mk]?.rating || '';
+                        const note = (recordFeedback[mk]?.note || '').trim();
+                        const cleanItems = {};
+                        Object.entries(recordFeedback[mk]?.items || {}).forEach(([name, r]) => {
+                            if (r && selectedNames.has(name)) cleanItems[name] = r;
+                        });
+                        if (rating || note || Object.keys(cleanItems).length > 0) {
+                            const entry = { rating, note };
+                            if (Object.keys(cleanItems).length > 0) entry.items = cleanItems;
+                            dayObj[mk] = entry;
+                        } else {
+                            delete dayObj[mk];
+                        }
+                    });
+                    if (Object.keys(dayObj).length > 0) nextAll[date] = dayObj;
+                    else delete nextAll[date];
+                    mealFeedback.value = nextAll;
+                    await saveConfigKey('meal_feedback', nextAll, '每餐进食反馈与备注');
+                };
+
+                // Ingredient preference trend state
+                const trendRecordsRaw = ref([]);
+                const trendIngredient = ref('');
+                const selectedTrendIdx = ref(-1);
+                const mealLabelMap = { breakfast: '早餐', lunch: '午餐', dinner: '晚餐', fruit: '水果' };
+                const trendSeriesMap = computed(() => {
+                    const map = {};
+                    const seen = new Set();
+                    const pushPoint = (ingName, date, mealKey, rating, note) => {
+                        if (!ingName || !ratingMeta[rating]) return;
+                        const k = `${date}_${mealKey}_${ingName}`;
+                        if (seen.has(k)) return;
+                        seen.add(k);
+                        if (!map[ingName]) map[ingName] = [];
+                        map[ingName].push({
+                            date, mealKey,
+                            mealLabel: mealLabelMap[mealKey] || mealKey,
+                            rating,
+                            note: note || ''
+                        });
+                    };
+
+                    (trendRecordsRaw.value || []).forEach(rec => {
+                        const dayFb = mealFeedback.value?.[rec.date];
+                        if (!dayFb) return;
+                        mealTypes.forEach(mt => {
+                            const fb = dayFb[mt];
+                            if (!fb) return;
+                            const names = rec[mt] || [];
+                            names.forEach(name => {
+                                const r = fb.items?.[name] || fb.rating || '';
+                                if (r) pushPoint(name, rec.date, mt, r, fb.note || '');
+                            });
+                        });
+                    });
+
+                    // Also include any explicit per-ingredient feedback entries not matched above
+                    Object.keys(mealFeedback.value || {}).sort().forEach(date => {
+                        const dayFb = mealFeedback.value[date];
+                        mealTypes.forEach(mt => {
+                            const fb = dayFb?.[mt];
+                            if (fb?.items && typeof fb.items === 'object') {
+                                Object.entries(fb.items).forEach(([name, r]) => {
+                                    pushPoint(name, date, mt, r, fb.note || '');
+                                });
+                            }
+                        });
+                    });
+
+                    Object.values(map).forEach(arr => {
+                        arr.sort((a, b) => a.date.localeCompare(b.date) || mealTypes.indexOf(a.mealKey) - mealTypes.indexOf(b.mealKey));
+                    });
+                    return map;
+                });
+                const trendIngredientOptions = computed(() => {
+                    const nameSet = new Set(allIngredientsList.value.map(i => i.name));
+                    Object.keys(trendSeriesMap.value).forEach(n => nameSet.add(n));
+                    return Array.from(nameSet)
+                        .map(name => ({ name, count: (trendSeriesMap.value[name] || []).length }))
+                        .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'zh-CN'));
+                });
+                const trendChartPoints = computed(() => {
+                    const raw = (trendSeriesMap.value[trendIngredient.value] || []).slice(-15);
+                    const n = raw.length;
+                    if (n === 0) return [];
+                    return raw.map((pt, i) => {
+                        const meta = ratingMeta[pt.rating];
+                        const x = n === 1 ? 171 : 36 + (i / (n - 1)) * 270;
+                        return {
+                            ...pt,
+                            x,
+                            y: meta.y,
+                            color: meta.color,
+                            emoji: meta.emoji,
+                            ratingLabel: meta.label
+                        };
+                    });
+                });
+                const trendPolylinePoints = computed(() => trendChartPoints.value.map(p => `${p.x.toFixed(1)},${p.y}`).join(' '));
+                const trendXLabels = computed(() => {
+                    const pts = trendChartPoints.value;
+                    const n = pts.length;
+                    if (n === 0) return [];
+                    const idxs = n <= 5
+                        ? pts.map((_, i) => i)
+                        : [...new Set([0, Math.round((n - 1) / 3), Math.round((2 * (n - 1)) / 3), n - 1])];
+                    return idxs.map(idx => ({ idx, x: pts[idx].x, text: pts[idx].date.slice(5) }));
+                });
+                const trendSummary = computed(() => {
+                    const res = { like: 0, ok: 0, dislike: 0 };
+                    (trendSeriesMap.value[trendIngredient.value] || []).forEach(p => {
+                        if (res[p.rating] !== undefined) res[p.rating]++;
+                    });
+                    return res;
+                });
+                const selectedTrendPoint = computed(() => {
+                    const pts = trendChartPoints.value;
+                    if (!pts.length) return null;
+                    const idx = (selectedTrendIdx.value >= 0 && selectedTrendIdx.value < pts.length)
+                        ? selectedTrendIdx.value
+                        : pts.length - 1;
+                    return pts[idx];
+                });
+                const eatenLast14Days = ref(new Set());
+                const neglectedLoaded = ref(false);
+                const neglectedByCategory = computed(() => {
+                    const eaten = eatenLast14Days.value;
+                    const allergies = babyProfile.allergies || [];
+                    const result = {};
+                    ['meats', 'vegetables', 'staples', 'fruits'].forEach(cat => {
+                        const items = (ingredients[cat] || []).filter(
+                            ing => !eaten.has(ing.name) && !allergies.some(a => ing.name.includes(a))
+                        );
+                        if (items.length > 0) result[cat] = items;
+                    });
+                    return result;
+                });
+                const neglectedTotalCount = computed(() => Object.values(neglectedByCategory.value).reduce((sum, arr) => sum + arr.length, 0));
                 const statsRange = ref('week');
                 const ingredientStats = ref([]);
                 const statsVisibleCount = ref(5);
@@ -1135,7 +1460,21 @@
                             .maybeSingle();
                         if (error) { showToast('加载记录失败', 'error'); return; }
 
-                        mealTypes.forEach(mt => { recordForm[mt] = []; });
+                        mealTypes.forEach(mt => {
+                            recordForm[mt] = [];
+                            const savedFb = mealFeedback.value?.[recordForm.date]?.[mt];
+                            recordFeedback[mt] = {
+                                rating: savedFb?.rating || '',
+                                note: savedFb?.note || '',
+                                items: savedFb?.items && typeof savedFb.items === 'object' ? { ...savedFb.items } : {}
+                            };
+                        });
+                        lastSavedFeedback.value = {
+                            breakfast: { rating: recordFeedback.breakfast.rating, note: recordFeedback.breakfast.note, items: { ...recordFeedback.breakfast.items } },
+                            lunch: { rating: recordFeedback.lunch.rating, note: recordFeedback.lunch.note, items: { ...recordFeedback.lunch.items } },
+                            dinner: { rating: recordFeedback.dinner.rating, note: recordFeedback.dinner.note, items: { ...recordFeedback.dinner.items } },
+                            fruit: { rating: recordFeedback.fruit.rating, note: recordFeedback.fruit.note, items: { ...recordFeedback.fruit.items } }
+                        };
 
                         if (rec) {
                             (rec.baby_record_items || []).forEach(item => {
@@ -1162,15 +1501,38 @@
                 const toggleRecordIngredient = (mealKey, ing) => {
                     const list = recordForm[mealKey];
                     const idx = list.findIndex(i => i.id === ing.id);
-                    if (idx >= 0) list.splice(idx, 1);
-                    else list.push({ id: ing.id, name: ing.name });
+                    if (idx >= 0) {
+                        list.splice(idx, 1);
+                        delete recordFeedback[mealKey].items[ing.name];
+                        if (list.length === 0) {
+                            recordFeedback[mealKey].rating = '';
+                            recordFeedback[mealKey].note = '';
+                            recordFeedback[mealKey].items = {};
+                        }
+                    } else {
+                        list.push({ id: ing.id, name: ing.name });
+                    }
                 };
+
+                const serializeItemRatings = (itemsObj) => Object.entries(itemsObj || {})
+                    .filter(([, v]) => Boolean(v))
+                    .sort(([a], [b]) => a.localeCompare(b))
+                    .map(([k, v]) => `${k}:${v}`)
+                    .join('|');
 
                 const hasMealChanged = (mealKey) => {
                     if (!lastSavedRecord.value) return false;
-                    const curr = recordForm[mealKey].map(i => i.id).sort((a, b) => a - b).join(',');
-                    const saved = (lastSavedRecord.value[mealKey] || []).map(i => i.id).sort((a, b) => a - b).join(',');
-                    return curr !== saved;
+                    const currList = recordForm[mealKey];
+                    const savedList = lastSavedRecord.value[mealKey] || [];
+                    if (currList.length === 0 && savedList.length === 0) return false;
+                    const curr = currList.map(i => i.id).sort((a, b) => a - b).join(',');
+                    const saved = savedList.map(i => i.id).sort((a, b) => a - b).join(',');
+                    if (curr !== saved) return true;
+                    const currFb = recordFeedback[mealKey];
+                    const savedFb = lastSavedFeedback.value?.[mealKey] || { rating: '', note: '', items: {} };
+                    return (currFb.rating || '') !== (savedFb.rating || '')
+                        || (currFb.note || '').trim() !== (savedFb.note || '').trim()
+                        || serializeItemRatings(currFb.items) !== serializeItemRatings(savedFb.items);
                 };
 
                 const saveSingleMeal = async (mealKey) => {
@@ -1212,6 +1574,12 @@
                         }
 
                         lastSavedRecord.value[mealKey] = [...recordForm[mealKey]];
+                        await persistMealFeedback(recordForm.date, [mealKey]);
+                        lastSavedFeedback.value[mealKey] = {
+                            rating: recordFeedback[mealKey].rating || '',
+                            note: (recordFeedback[mealKey].note || '').trim(),
+                            items: { ...recordFeedback[mealKey].items }
+                        };
                         const mealLabel = mealConfig.find(m => m.key === mealKey)?.label || '';
                         showToast(mealLabel + ' 已保存', 'success');
                     });
@@ -1262,6 +1630,13 @@
                             id: recordId,
                             breakfast: [...recordForm.breakfast], lunch: [...recordForm.lunch],
                             dinner: [...recordForm.dinner], fruit: [...recordForm.fruit]
+                        };
+                        await persistMealFeedback(recordForm.date, mealTypes);
+                        lastSavedFeedback.value = {
+                            breakfast: { rating: recordFeedback.breakfast.rating || '', note: (recordFeedback.breakfast.note || '').trim(), items: { ...recordFeedback.breakfast.items } },
+                            lunch: { rating: recordFeedback.lunch.rating || '', note: (recordFeedback.lunch.note || '').trim(), items: { ...recordFeedback.lunch.items } },
+                            dinner: { rating: recordFeedback.dinner.rating || '', note: (recordFeedback.dinner.note || '').trim(), items: { ...recordFeedback.dinner.items } },
+                            fruit: { rating: recordFeedback.fruit.rating || '', note: (recordFeedback.fruit.note || '').trim(), items: { ...recordFeedback.fruit.items } }
                         };
                         showToast('全天记录已保存', 'success');
                     });
@@ -1350,8 +1725,16 @@
                         const { error } = await db.from('baby_records').delete().eq('id', record.id);
                         if (error) { showToast('删除失败', 'error'); return; }
                         historyRecords.value = historyRecords.value.filter(h => h.id !== record.id);
+                        if (mealFeedback.value?.[record.date]) {
+                            const nextFb = { ...mealFeedback.value };
+                            delete nextFb[record.date];
+                            mealFeedback.value = nextFb;
+                            saveConfigKey('meal_feedback', nextFb, '每餐进食反馈与备注');
+                        }
                         showToast('已删除', 'success');
                         loadStats();
+                        loadNeglectedIngredients();
+                        loadTrendData();
                     });
                 };
 
@@ -1381,6 +1764,48 @@
                         ingredientStats.value = data || [];
                     } finally {
                         statsLoading.value = false;
+                    }
+                };
+
+                const loadNeglectedIngredients = async () => {
+                    if (!db) return;
+                    const now = new Date();
+                    const twoWeeksAgo = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 14);
+                    const { data, error } = await db.rpc('get_ingredient_stats', {
+                        date_from: formatLocalDate(twoWeeksAgo),
+                        date_to: formatLocalDate(now)
+                    });
+                    if (!error) {
+                        eatenLast14Days.value = new Set(
+                            (data || []).filter(s => Number(s.count) > 0).map(s => s.name)
+                        );
+                        neglectedLoaded.value = true;
+                    }
+                };
+
+                const loadTrendData = async () => {
+                    if (!db) return;
+                    const cutoff = formatLocalDate(new Date(Date.now() - 180 * 86400000));
+                    const { data, error } = await db
+                        .from('baby_records')
+                        .select('date, baby_record_items(meal_type, baby_ingredients(name))')
+                        .gte('date', cutoff)
+                        .order('date', { ascending: true });
+                    if (error) return;
+                    trendRecordsRaw.value = (data || []).map(rec => {
+                        const grouped = { date: rec.date, breakfast: [], lunch: [], dinner: [], fruit: [] };
+                        (rec.baby_record_items || []).forEach(item => {
+                            const n = item.baby_ingredients?.name;
+                            if (grouped[item.meal_type] && n) grouped[item.meal_type].push(n);
+                        });
+                        return grouped;
+                    });
+                    selectedTrendIdx.value = -1;
+                    const opts = trendIngredientOptions.value;
+                    if (!trendIngredient.value && opts.length > 0) {
+                        trendIngredient.value = opts[0].name;
+                    } else if (trendIngredient.value && (trendSeriesMap.value[trendIngredient.value] || []).length === 0 && opts[0]?.count > 0) {
+                        trendIngredient.value = opts[0].name;
                     }
                 };
 
@@ -1416,14 +1841,16 @@
                     weeklyMenu, generateMenuAI, aiGenerating, getDayOfWeek, formatMealDisplay, menuDayCount, loadMenus,
                     shoppingList, toggleGroceryCheck, triggerGroceryReplace,
                     replaceModal, confirmGroceryReplace,
-                    recordForm, mealConfig, toggleRecordIngredient,
+                    recordForm, mealConfig, historyMealLabels, feedbackOptions, ratingEmojiMap, recordFeedback, toggleMealRating, getEffectiveItemRating, cycleItemRating, getItemChipClass, getHistoryFeedback, formatHistoryMealWithItems, toggleRecordIngredient,
                     openPicker, togglePickerCat,
                     saveSingleMeal, hasMealChanged, saveRecord,
                     importFromMenu, loadRecordByDate,
                     editHistoryRecord, deleteRecord, loadMoreHistory,
                     historyLoading, hasMoreHistory, historyRecords,
                     statsRange, ingredientStats, loadStats,
-                    visibleStats, maxStatCount, hasMoreStats, showMoreStats, statsLoading
+                    visibleStats, maxStatCount, hasMoreStats, showMoreStats, statsLoading,
+                    neglectedLoaded, neglectedByCategory, neglectedTotalCount,
+                    trendIngredient, trendIngredientOptions, trendChartPoints, trendPolylinePoints, trendXLabels, trendSummary, selectedTrendIdx, selectedTrendPoint
                 }
             }
         }).mount('#app')
