@@ -121,10 +121,50 @@
                         <span class="text-teal-600 font-bold text-sm">{{ getDayOfWeek(day.date) }}</span>
                     </div>
                     <div class="grid grid-cols-2 gap-3 text-sm">
-                        <div class="bg-orange-50 p-2.5 rounded-xl border border-orange-100"><p class="text-[10px] text-orange-400 font-black mb-1">早</p><p class="text-slate-700 leading-tight">{{ formatMealDisplay(day.breakfast) }}</p></div>
-                        <div class="bg-blue-50 p-2.5 rounded-xl border border-blue-100"><p class="text-[10px] text-blue-400 font-black mb-1">午</p><p class="text-slate-700 leading-tight">{{ formatMealDisplay(day.lunch) }}</p></div>
-                        <div class="bg-indigo-50 p-2.5 rounded-xl border border-indigo-100"><p class="text-[10px] text-indigo-400 font-black mb-1">晚</p><p class="text-slate-700 leading-tight">{{ formatMealDisplay(day.dinner) }}</p></div>
-                        <div class="bg-rose-50 p-2.5 rounded-xl border border-rose-100"><p class="text-[10px] text-rose-400 font-black mb-1">果</p><p class="text-slate-700 leading-tight">{{ formatMealDisplay(day.fruit) }}</p></div>
+                        <div @click="openRecipeModal(day, 'breakfast')"
+                            :class="['bg-orange-50 p-2.5 rounded-xl border border-orange-100', getMealRecipe(day.date, 'breakfast') ? 'cursor-pointer active:scale-[0.98] transition' : '']">
+                            <div class="flex items-center justify-between mb-1">
+                                <p class="text-[10px] text-orange-400 font-black">早</p>
+                                <span v-if="getMealRecipe(day.date, 'breakfast')" class="text-[10px] text-orange-400 font-bold">做法 ›</span>
+                            </div>
+                            <p class="text-slate-700 leading-tight font-medium">{{ formatMealDisplay(day.breakfast) }}</p>
+                            <p v-if="getMealRecipe(day.date, 'breakfast')?.dish" class="text-[11px] text-orange-700/80 mt-1.5 pt-1.5 border-t border-orange-200/60 leading-snug">
+                                👩‍🍳 {{ getMealRecipe(day.date, 'breakfast').dish }}
+                            </p>
+                        </div>
+                        <div @click="openRecipeModal(day, 'lunch')"
+                            :class="['bg-blue-50 p-2.5 rounded-xl border border-blue-100', getMealRecipe(day.date, 'lunch') ? 'cursor-pointer active:scale-[0.98] transition' : '']">
+                            <div class="flex items-center justify-between mb-1">
+                                <p class="text-[10px] text-blue-400 font-black">午</p>
+                                <span v-if="getMealRecipe(day.date, 'lunch')" class="text-[10px] text-blue-400 font-bold">做法 ›</span>
+                            </div>
+                            <p class="text-slate-700 leading-tight font-medium">{{ formatMealDisplay(day.lunch) }}</p>
+                            <p v-if="getMealRecipe(day.date, 'lunch')?.dish" class="text-[11px] text-blue-700/80 mt-1.5 pt-1.5 border-t border-blue-200/60 leading-snug">
+                                👩‍🍳 {{ getMealRecipe(day.date, 'lunch').dish }}
+                            </p>
+                        </div>
+                        <div @click="openRecipeModal(day, 'dinner')"
+                            :class="['bg-indigo-50 p-2.5 rounded-xl border border-indigo-100', getMealRecipe(day.date, 'dinner') ? 'cursor-pointer active:scale-[0.98] transition' : '']">
+                            <div class="flex items-center justify-between mb-1">
+                                <p class="text-[10px] text-indigo-400 font-black">晚</p>
+                                <span v-if="getMealRecipe(day.date, 'dinner')" class="text-[10px] text-indigo-400 font-bold">做法 ›</span>
+                            </div>
+                            <p class="text-slate-700 leading-tight font-medium">{{ formatMealDisplay(day.dinner) }}</p>
+                            <p v-if="getMealRecipe(day.date, 'dinner')?.dish" class="text-[11px] text-indigo-700/80 mt-1.5 pt-1.5 border-t border-indigo-200/60 leading-snug">
+                                👩‍🍳 {{ getMealRecipe(day.date, 'dinner').dish }}
+                            </p>
+                        </div>
+                        <div @click="openRecipeModal(day, 'fruit')"
+                            :class="['bg-rose-50 p-2.5 rounded-xl border border-rose-100', getMealRecipe(day.date, 'fruit') ? 'cursor-pointer active:scale-[0.98] transition' : '']">
+                            <div class="flex items-center justify-between mb-1">
+                                <p class="text-[10px] text-rose-400 font-black">果</p>
+                                <span v-if="getMealRecipe(day.date, 'fruit')" class="text-[10px] text-rose-400 font-bold">小贴士 ›</span>
+                            </div>
+                            <p class="text-slate-700 leading-tight font-medium">{{ formatMealDisplay(day.fruit) }}</p>
+                            <p v-if="getMealRecipe(day.date, 'fruit')?.dish" class="text-[11px] text-rose-700/80 mt-1.5 pt-1.5 border-t border-rose-200/60 leading-snug">
+                                💡 {{ getMealRecipe(day.date, 'fruit').dish }}
+                            </p>
+                        </div>
                     </div>
                 </div>
 
@@ -262,6 +302,35 @@
                 </div>
             </section>
         </main>
+
+        <!-- Recipe detail modal -->
+        <div v-if="recipeModal.show" class="fixed inset-0 z-[100] bg-black/40 flex items-end justify-center" @click.self="recipeModal.show = false">
+            <div class="bg-white rounded-t-3xl w-full max-w-md p-6 pb-8 max-h-[80vh] overflow-y-auto space-y-4">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-[11px] text-slate-400 font-bold">{{ recipeModal.date }} {{ getDayOfWeek(recipeModal.date) }}</p>
+                        <h3 class="font-bold text-base text-slate-800">{{ recipeModal.mealIcon }} {{ recipeModal.mealLabel }}推荐做法</h3>
+                    </div>
+                    <button @click="recipeModal.show = false" class="text-slate-400 text-lg leading-none p-1">&times;</button>
+                </div>
+
+                <div v-if="recipeModal.ingredients.length" class="flex flex-wrap gap-1.5">
+                    <span v-for="ing in recipeModal.ingredients" :key="ing"
+                        class="bg-teal-50 text-teal-700 px-2.5 py-1 rounded-lg text-xs font-bold">
+                        {{ ing }}
+                    </span>
+                </div>
+
+                <div class="bg-slate-50 rounded-2xl p-4 border border-slate-100 space-y-2">
+                    <p v-if="recipeModal.dish" class="text-sm font-black text-slate-800">👩‍🍳 {{ recipeModal.dish }}</p>
+                    <p v-if="recipeModal.method && recipeModal.method !== recipeModal.dish" class="text-sm text-slate-600 leading-7 whitespace-pre-line">{{ recipeModal.method }}</p>
+                </div>
+
+                <button @click="recipeModal.show = false" class="w-full bg-slate-100 text-slate-600 py-3 rounded-xl text-sm font-bold active:scale-95 transition">
+                    知道了
+                </button>
+            </div>
+        </div>
 
         <!-- AI Note modal -->
         <div v-if="noteModal.show" class="fixed inset-0 z-[100] bg-black/40 flex items-end justify-center" @click.self="noteModal.show = false">
@@ -445,6 +514,27 @@
                     return `${months}个月`;
                 });
                 const aiNote = ref('');
+                const menuRecipes = ref({});
+                const recipeModal = reactive({ show: false, date: '', mealLabel: '', mealIcon: '', ingredients: [], dish: '', method: '' });
+                const getMealRecipe = (date, mealKey) => {
+                    const entry = menuRecipes.value?.[date]?.[mealKey];
+                    if (!entry) return null;
+                    if (typeof entry === 'string') return { dish: entry, method: '' };
+                    if (!entry.dish && !entry.method) return null;
+                    return entry;
+                };
+                const openRecipeModal = (day, mealKey) => {
+                    const rec = getMealRecipe(day.date, mealKey);
+                    if (!rec) return;
+                    const cfg = mealConfig.find(m => m.key === mealKey);
+                    recipeModal.date = day.date;
+                    recipeModal.mealLabel = cfg?.label || '';
+                    recipeModal.mealIcon = cfg?.icon || '👩‍🍳';
+                    recipeModal.ingredients = (day[mealKey] || []).map(i => typeof i === 'object' ? i.name : i);
+                    recipeModal.dish = rec.dish || '';
+                    recipeModal.method = rec.method || rec.dish || '';
+                    recipeModal.show = true;
+                };
                 const noteModal = reactive({ show: false, note: '' });
                 const quickNoteTags = ['便秘多纤维', '感冒清淡', '快手早餐', '多补铁'];
 
@@ -540,6 +630,10 @@
                                 value: { note: '' },
                                 description: 'AI 排餐备注'
                             }, { onConflict: 'key', ignoreDuplicates: true });
+                        }
+
+                        if (map.menu_recipes && typeof map.menu_recipes === 'object') {
+                            menuRecipes.value = map.menu_recipes;
                         }
                     });
                 };
@@ -786,10 +880,30 @@
                                 return [resolve(meal.meats), ...resolveList(meal.vegetables), resolve(meal.staples)].filter(Boolean);
                             };
 
+                            const extractRecipe = (meal) => {
+                                if (!meal || typeof meal !== 'object') return null;
+                                const dish = typeof meal.dish === 'string' ? meal.dish.trim() : '';
+                                const method = typeof meal.method === 'string'
+                                    ? meal.method.trim()
+                                    : (typeof meal.recipe === 'string' ? meal.recipe.trim() : '');
+                                return (dish || method) ? { dish, method } : null;
+                            };
+
+                            const newRecipes = {};
                             const menuDays = aiResult.plan.slice(0, menuDayCount.value).map((day, i) => {
                                 const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
+                                const dateStr = formatLocalDate(d);
+                                const dayRec = {};
+                                ['breakfast', 'lunch', 'dinner'].forEach(mt => {
+                                    const r = extractRecipe(day[mt]);
+                                    if (r) dayRec[mt] = r;
+                                });
+                                const fruitTip = typeof day.fruit_tip === 'string' ? day.fruit_tip.trim() : '';
+                                if (fruitTip) dayRec.fruit = { dish: fruitTip, method: '' };
+                                if (Object.keys(dayRec).length > 0) newRecipes[dateStr] = dayRec;
+
                                 return {
-                                    date: formatLocalDate(d),
+                                    date: dateStr,
                                     breakfast: makeMeal(day.breakfast),
                                     lunch: makeMeal(day.lunch),
                                     dinner: makeMeal(day.dinner),
@@ -798,6 +912,15 @@
                             });
 
                             await saveMenuDays(menuDays);
+
+                            // Merge and prune recipes older than 14 days, then persist to baby_config
+                            const cutoffDate = formatLocalDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 14));
+                            const mergedRecipes = {};
+                            Object.entries({ ...(menuRecipes.value || {}), ...newRecipes }).forEach(([dt, val]) => {
+                                if (dt >= cutoffDate) mergedRecipes[dt] = val;
+                            });
+                            menuRecipes.value = mergedRecipes;
+                            await saveConfigKey('menu_recipes', mergedRecipes, 'AI 排餐推荐做法');
                             if (missingNames.length > 0) {
                                 console.warn('AI returned unmatched ingredients:', missingNames);
                                 showToast(`AI排餐完成（${missingNames.length}项未匹配食材已跳过）`, 'info');
@@ -964,6 +1087,31 @@
                             } else {
                                 const { error: gUpdErr } = await db.from('baby_grocery').update({ ingredient_id: newIng.id, checked: false }).eq('id', item.id);
                                 if (gUpdErr) throw gUpdErr;
+                            }
+
+                            // Update cached recipe text if ingredient was replaced
+                            let recipesUpdated = false;
+                            const updatedRecipes = { ...(menuRecipes.value || {}) };
+                            weeklyMenu.value.forEach(day => {
+                                const dayRec = updatedRecipes[day.date];
+                                if (!dayRec) return;
+                                const nextDayRec = { ...dayRec };
+                                mealTypes.forEach(mt => {
+                                    const r = nextDayRec[mt];
+                                    if (r && typeof r === 'object') {
+                                        const nextDish = (r.dish || '').split(item.name).join(newIng.name);
+                                        const nextMethod = (r.method || '').split(item.name).join(newIng.name);
+                                        if (nextDish !== (r.dish || '') || nextMethod !== (r.method || '')) {
+                                            nextDayRec[mt] = { dish: nextDish, method: nextMethod };
+                                            recipesUpdated = true;
+                                        }
+                                    }
+                                });
+                                updatedRecipes[day.date] = nextDayRec;
+                            });
+                            if (recipesUpdated) {
+                                menuRecipes.value = updatedRecipes;
+                                await saveConfigKey('menu_recipes', updatedRecipes, 'AI 排餐推荐做法');
                             }
 
                             await loadMenus();
@@ -1264,6 +1412,7 @@
                     ingredients, allIngredientsList, newIngredients, addIngredient, removeIngredient,
                     mainMeals, vegCounts, updateVegCount,
                     babyProfile, babyAgeLabel, aiNote, noteModal, quickNoteTags, openNoteModal, appendQuickNote, saveNoteModal,
+                    getMealRecipe, recipeModal, openRecipeModal,
                     weeklyMenu, generateMenuAI, aiGenerating, getDayOfWeek, formatMealDisplay, menuDayCount, loadMenus,
                     shoppingList, toggleGroceryCheck, triggerGroceryReplace,
                     replaceModal, confirmGroceryReplace,
