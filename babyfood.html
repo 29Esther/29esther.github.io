@@ -144,8 +144,16 @@
                             <span class="text-slate-400 text-sm font-medium">{{ day.date }}</span>
                             <span v-if="day.date === todayDateStr" class="text-[10px] bg-teal-50 text-teal-600 px-1.5 py-0.5 rounded-md font-bold">今天</span>
                         </div>
-                        <div class="flex items-center gap-2">
-                            <span class="text-teal-600 font-bold text-sm">{{ getDayOfWeek(day.date) }}</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-teal-600 font-bold text-sm mr-0.5">{{ getDayOfWeek(day.date) }}</span>
+                            <button @click="swapLunchDinner(day)" title="对调午餐和晚餐"
+                                class="text-[11px] font-bold bg-slate-100 text-slate-500 hover:text-teal-600 active:scale-95 transition px-2 py-0.5 rounded-lg">
+                                午⇄晚
+                            </button>
+                            <button @click="openMenuEditModal(day)" title="编辑当天排餐"
+                                class="text-[11px] font-bold bg-teal-50 text-teal-600 active:scale-95 transition px-2 py-0.5 rounded-lg">
+                                编辑
+                            </button>
                             <button @click="deleteMenuDay(day)" title="删除当天排餐" class="text-slate-300 hover:text-red-400 transition-colors px-1 text-base leading-none">&times;</button>
                         </div>
                     </div>
@@ -197,10 +205,10 @@
                     </div>
                 </div>
 
-                <div v-if="weeklyMenu.length > 0" class="mt-8">
+                <div v-if="weeklyMenu.length > 0 || freezerLowCount > 0" class="mt-8">
                     <div class="flex items-baseline justify-between mb-4 px-1">
                         <h2 class="font-bold text-lg text-slate-700">采购清单</h2>
-                        <span v-if="currentGroceryDate" class="text-xs text-slate-400">自 {{ currentGroceryDate }} 起 · 分波自动归类</span>
+                        <span v-if="currentGroceryDate" class="text-xs text-slate-400">自 {{ currentGroceryDate }} 起 · 库存充足项自动隐藏</span>
                     </div>
                     <div v-for="wave in groceryWaveGroups" :key="wave.key" v-show="wave.items.length > 0" class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 mb-4">
                         <div class="flex items-start justify-between gap-2 mb-4">
@@ -218,10 +226,11 @@
                             </span>
                         </div>
                         <div class="space-y-4">
-                            <div v-for="entry in wave.items" :key="entry.item.ingredient_id">
+                            <div v-for="entry in wave.items" :key="entry.key">
                                 <div class="flex items-center justify-between gap-2">
                                     <label class="flex items-center flex-1 min-w-0 flex-wrap gap-y-1">
-                                        <input type="checkbox" :checked="entry.item.checked" @change="toggleGroceryCheck(entry.item)" class="w-5 h-5 rounded-full border-slate-300 text-teal-600 focus:ring-teal-500 transition-all shrink-0">
+                                        <input v-if="!entry.isFridgeOnly" type="checkbox" :checked="entry.item.checked" @change="toggleGroceryCheck(entry.item)" class="w-5 h-5 rounded-full border-slate-300 text-teal-600 focus:ring-teal-500 transition-all shrink-0">
+                                        <span v-else class="w-5 h-5 rounded-full bg-amber-50 border border-amber-200 text-amber-600 text-[11px] flex items-center justify-center shrink-0">🧊</span>
                                         <span :class="['ml-3 text-sm transition-all font-medium truncate', entry.item.checked ? 'line-through text-slate-300' : 'text-slate-700']">{{ entry.item.name }}</span>
                                         <span v-if="entry.usages.length > 0"
                                             :class="['ml-1.5 text-[10px] px-1.5 py-0.5 rounded-md font-bold shrink-0', entry.item.checked ? 'bg-slate-50 text-slate-300' : 'bg-teal-50 text-teal-600']">
@@ -232,7 +241,7 @@
                                                 entry.item.checked ? 'bg-slate-50 text-slate-300' : entry.actionTagClass]">
                                             {{ entry.actionTag }}
                                         </span>
-                                        <span v-if="(entry.category === 'meats' || entry.category === 'staples') && getGroceryFreezerBadge(entry.item.ingredient_id, entry.item.name)"
+                                        <span v-if="!entry.isFridgeOnly && getGroceryFreezerBadge(entry.item.ingredient_id, entry.item.name)"
                                             :class="['ml-1 text-[10px] px-1.5 py-0.5 rounded-md font-bold shrink-0',
                                                 entry.item.checked
                                                 ? 'bg-slate-50 text-slate-300'
@@ -240,7 +249,10 @@
                                             {{ getGroceryFreezerBadge(entry.item.ingredient_id, entry.item.name).text }}
                                         </span>
                                     </label>
-                                    <button @click="triggerGroceryReplace(entry.item)" class="text-[10px] bg-slate-100 text-slate-500 px-3 py-1.5 rounded-lg active:bg-slate-200 shrink-0">替换</button>
+                                    <button v-if="entry.isFridgeOnly" @click="restockFreezerItem(entry.fridgeItem)" class="text-[10px] bg-teal-600 text-white font-bold px-3 py-1.5 rounded-lg active:scale-95 transition shrink-0">
+                                        {{ entry.fridgeItem.unlimited ? '补好了' : `补 +${entry.fridgeItem.batchSize}` }}
+                                    </button>
+                                    <button v-else @click="triggerGroceryReplace(entry.item)" class="text-[10px] bg-slate-100 text-slate-500 px-3 py-1.5 rounded-lg active:bg-slate-200 shrink-0">替换</button>
                                 </div>
                                 <div v-if="entry.usages.length > 0" class="ml-8 mt-1.5 flex flex-wrap gap-1.5">
                                     <button v-for="(u, uIdx) in entry.usages" :key="uIdx" type="button"
@@ -638,9 +650,111 @@
                     <p v-if="recipeModal.method && recipeModal.method !== recipeModal.dish" class="text-sm text-slate-600 leading-7 whitespace-pre-line">{{ recipeModal.method }}</p>
                 </div>
 
-                <button @click="recipeModal.show = false" class="w-full bg-slate-100 text-slate-600 py-3 rounded-xl text-sm font-bold active:scale-95 transition">
-                    知道了
-                </button>
+                <div class="flex gap-2">
+                    <button @click="editDayFromRecipeModal" class="flex-1 bg-teal-50 text-teal-700 py-3 rounded-xl text-sm font-bold active:scale-95 transition">
+                        ✏️ 编辑当日排餐
+                    </button>
+                    <button @click="recipeModal.show = false" class="flex-1 bg-slate-100 text-slate-600 py-3 rounded-xl text-sm font-bold active:scale-95 transition">
+                        知道了
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Menu Day Edit modal -->
+        <div v-if="menuEditModal.show" class="fixed inset-0 z-[100] bg-black/40 flex items-end justify-center" @click.self="menuEditModal.show = false">
+            <div class="bg-white rounded-t-3xl w-full max-w-md p-5 pb-8 max-h-[85vh] overflow-y-auto space-y-4">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-[11px] text-slate-400 font-bold">修改后自动同步采购清单</p>
+                        <h3 class="font-bold text-base text-slate-800">✏️ 编辑 {{ menuEditModal.date }}（{{ getDayOfWeek(menuEditModal.date) }}）</h3>
+                    </div>
+                    <button @click="menuEditModal.show = false" class="text-slate-400 text-lg leading-none p-1">&times;</button>
+                </div>
+
+                <!-- Quick swap bar: Lunch <-> Dinner + Swap with another day -->
+                <div class="flex flex-wrap items-center gap-2 bg-slate-50 rounded-2xl p-2.5 border border-slate-100">
+                    <button type="button" @click="swapMenuEditLunchDinner"
+                        class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-teal-700 shadow-sm active:scale-95 transition shrink-0">
+                        ⇄ 午晚对调
+                    </button>
+                    <div v-if="menuSwapDayOptions.length > 0" class="flex items-center gap-1.5 flex-1 min-w-0 justify-end">
+                        <select v-model="menuEditModal.swapTargetDate"
+                            class="bg-white border border-slate-200 rounded-xl px-2 py-1.5 text-xs font-bold text-slate-600 min-w-0 flex-1 max-w-[140px]">
+                            <option value="">与其他天对调...</option>
+                            <option v-for="d in menuSwapDayOptions" :key="d.date" :value="d.date">
+                                {{ d.date.slice(5) }} {{ getDayOfWeek(d.date) }}
+                            </option>
+                        </select>
+                        <button type="button" @click="confirmSwapMenuDays" :disabled="!menuEditModal.swapTargetDate"
+                            class="px-2.5 py-1.5 rounded-xl bg-teal-600 text-white text-xs font-bold active:scale-95 transition disabled:opacity-40 shrink-0">
+                            对调
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 4 Meals editor -->
+                <div class="space-y-3">
+                    <div v-for="meal in mealConfig" :key="'medit-' + meal.key" class="bg-slate-50/80 rounded-2xl p-3 border border-slate-100 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-black text-slate-600">{{ meal.icon }} {{ meal.label }}</span>
+                            <button type="button" @click="menuEditModal.openMeal = (menuEditModal.openMeal === meal.key ? null : meal.key)"
+                                class="text-[11px] font-bold text-teal-600 bg-teal-50 px-2 py-0.5 rounded-lg active:scale-95 transition">
+                                {{ menuEditModal.openMeal === meal.key ? '收起选择 ▲' : '+ 增减食材' }}
+                            </button>
+                        </div>
+
+                        <!-- Selected ingredient chips -->
+                        <div class="flex flex-wrap gap-1.5 min-h-[24px]">
+                            <span v-for="ing in menuEditModal.meals[meal.key]" :key="ing.id"
+                                class="bg-teal-500 text-white px-2.5 py-0.5 rounded-lg text-xs font-medium flex items-center">
+                                {{ ing.name }}
+                                <button type="button" @click="toggleMenuEditIngredient(meal.key, ing)" class="ml-1 opacity-80 hover:opacity-100">&times;</button>
+                            </span>
+                            <span v-if="!menuEditModal.meals[meal.key].length" class="text-slate-300 text-xs py-0.5">暂无食材，点右侧「+ 增减食材」添加</span>
+                        </div>
+
+                        <!-- Optional dish name edit -->
+                        <input v-model="menuEditModal.dishes[meal.key]" type="text"
+                            :placeholder="meal.key === 'fruit' ? '水果小贴士（可选）' : '菜名/做法简述（可选）'"
+                            class="w-full bg-white border border-slate-200/80 rounded-xl px-2.5 py-1.5 text-xs text-slate-600 focus:outline-none focus:ring-1 focus:ring-teal-500">
+
+                        <!-- Expandable ingredient picker -->
+                        <div v-show="menuEditModal.openMeal === meal.key" class="space-y-1.5 pt-1 border-t border-slate-200/60">
+                            <div v-for="catKey in (meal.key === 'fruit' ? ['fruits'] : ['meats', 'vegetables', 'staples'])" :key="catKey">
+                                <p class="text-[10px] font-bold text-slate-400 mb-1">{{ categoryIcons[catKey] }} {{ categoryNames[catKey] }}</p>
+                                <div class="flex flex-wrap gap-1.5">
+                                    <button v-for="ing in ingredients[catKey]" :key="ing.id" type="button"
+                                        @click="toggleMenuEditIngredient(meal.key, ing)"
+                                        :class="['px-2 py-1 rounded-lg text-[11px] font-medium border transition',
+                                            menuEditModal.meals[meal.key].some(i => i.id === ing.id)
+                                            ? 'bg-teal-500 text-white border-teal-500'
+                                            : 'bg-white text-slate-500 border-slate-200']">
+                                        {{ ing.name }}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <label class="flex items-center justify-between px-1 text-xs text-slate-500 cursor-pointer select-none">
+                    <span class="flex items-center gap-1.5">
+                        <span>✨</span>
+                        <span>食材变动后自动用 AI 更新做法 / 贴士</span>
+                    </span>
+                    <input type="checkbox" v-model="menuEditModal.autoRefreshRecipes" class="w-4 h-4 rounded text-teal-600 border-slate-300 focus:ring-teal-500">
+                </label>
+
+                <div class="flex gap-2 pt-1">
+                    <button @click="menuEditModal.show = false" :disabled="menuEditModal.saving" class="px-5 py-3 rounded-xl bg-slate-100 text-slate-600 text-sm font-bold active:scale-95 transition disabled:opacity-50">
+                        取消
+                    </button>
+                    <button @click="saveMenuEditModal" :disabled="menuEditModal.saving" class="flex-1 bg-teal-600 text-white py-3 rounded-xl text-sm font-bold shadow-md active:scale-95 transition disabled:opacity-50">
+                        <span v-if="menuEditModal.saving">🧠 更新做法中...</span>
+                        <span v-else>💾 保存并更新采购清单</span>
+                    </button>
+                </div>
             </div>
         </div>
 
@@ -773,13 +887,27 @@
                     <h3 class="font-bold text-base text-slate-800">🧊 从食材库添加到冰箱</h3>
                     <button @click="freezerAddModal.show = false" class="text-slate-400 text-lg leading-none p-1">&times;</button>
                 </div>
-                <p class="text-xs text-slate-400">轻点加入管理：冷冻肉类/备菜主食按份计数；鸡蛋、米饭、小米、面条等自动标为「∞ 常备」（点名称可随时互切）。</p>
+                <p class="text-xs text-slate-400">轻点加入管理：冷冻肉类/备菜主食按份计数；鸡蛋、米面干货和冷冻常备菜自动标为「∞ 常备」（有货自动免买，标「快没了」自动进采购清单）。</p>
                 <div v-for="cat in ['meats', 'staples']" :key="'fadd-' + cat" class="space-y-2">
                     <h4 class="text-xs font-bold text-teal-700 flex items-center gap-1">
                         <span>{{ categoryIcons[cat] }}</span><span>{{ categoryNames[cat] }}</span>
                     </h4>
                     <div class="flex flex-wrap gap-1.5">
                         <button v-for="ing in ingredients[cat]" :key="ing.id" @click="toggleFreezerTrack(ing.name, cat)"
+                            :class="['px-3 py-1.5 rounded-xl text-xs font-medium border transition active:scale-95',
+                                isTrackedInFreezer(ing.name)
+                                ? 'bg-teal-500 text-white border-teal-500 font-bold'
+                                : 'bg-slate-50 text-slate-600 border-slate-200']">
+                            {{ isTrackedInFreezer(ing.name) ? '✓ ' : '+ ' }}{{ ing.name }}
+                        </button>
+                    </div>
+                </div>
+                <div v-if="frozenPantryVeggies.length > 0" class="space-y-2">
+                    <h4 class="text-xs font-bold text-teal-700 flex items-center gap-1">
+                        <span>❄️</span><span>冷冻 / 预处理常备菜</span>
+                    </h4>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button v-for="ing in frozenPantryVeggies" :key="ing.id" @click="toggleFreezerTrack(ing.name, 'vegetables')"
                             :class="['px-3 py-1.5 rounded-xl text-xs font-medium border transition active:scale-95',
                                 isTrackedInFreezer(ing.name)
                                 ? 'bg-teal-500 text-white border-teal-500 font-bold'
@@ -1089,10 +1217,12 @@
                 const groceryWaveGroups = computed(() => {
                     const sundayCn = [];
                     const midweekLocal = [];
-                    const pantryCheck = [];
                     const baseDate = currentGroceryDate.value || weeklyMenu.value[0]?.date || '';
                     const ingById = new Map(allIngredientsList.value.map(i => [i.id, i]));
+                    const ingByPlain = new Map(allIngredientsList.value.map(i => [stripEmoji(i.name), i]));
+                    const freezerByName = new Map(freezerList.value.map(f => [f.name, f]));
                     const catRank = { meats: 0, vegetables: 1, fruits: 2, staples: 3 };
+                    const includedFreezerKeys = new Set();
 
                     Object.entries(shoppingList.value || {}).forEach(([cat, items]) => {
                         (items || []).forEach(item => {
@@ -1109,8 +1239,20 @@
                             const firstMealIdx = mealTypes.indexOf(usages[0]?.mealKey);
                             const isEggItem = stripEmoji(item.name) === '鸡蛋' || item.name.includes('鸡蛋');
 
+                            // If tracked in 🧊 冰箱 and NOT low/short -> already stocked, skip from shopping lists!
+                            const fKey = findFreezerKey(item.name);
+                            const fItem = fKey ? freezerByName.get(fKey) : null;
+                            if (fItem) {
+                                const enoughForPlan = fItem.unlimited ? !fItem.lowFlag : (!fItem.isLow && fItem.qty >= usages.length);
+                                if (enoughForPlan) return;
+                                includedFreezerKeys.add(fKey);
+                            }
+
                             const entry = {
+                                key: 'g-' + item.ingredient_id,
                                 item,
+                                isFridgeOnly: false,
+                                fridgeItem: fItem || null,
                                 category: cat,
                                 channel,
                                 storage,
@@ -1123,19 +1265,15 @@
                             };
 
                             if (storage === 'frozen_pantry' || isEggItem) {
-                                if (isEggItem) {
-                                    if (!findFreezerKey(item.name)) {
-                                        entry.actionTag = '🥚 早餐常备';
-                                        entry.actionTagClass = 'bg-orange-50 text-orange-600';
-                                    }
-                                } else if (channel === 'cn_only') {
-                                    entry.actionTag = '🇨🇳 华超备货';
-                                    entry.actionTagClass = 'bg-slate-100 text-slate-500';
-                                } else if (cat === 'vegetables') {
-                                    entry.actionTag = '❄️ 冷冻常备';
+                                if (fItem?.isLow) {
+                                    entry.actionTag = '⚠️ 库存告急';
+                                    entry.actionTagClass = 'bg-amber-50 text-amber-600';
+                                } else {
+                                    entry.actionTag = isEggItem ? '🥚 常备' : '❄️ 冷冻/干货';
                                     entry.actionTagClass = 'bg-sky-50 text-sky-600';
                                 }
-                                pantryCheck.push(entry);
+                                if (channel === 'cn_only' || cat === 'meats' || firstIdx <= 2) sundayCn.push(entry);
+                                else midweekLocal.push(entry);
                             } else if (cat === 'meats') {
                                 if (lastIdx <= 1) {
                                     entry.actionTag = '❄️ 冷藏先吃';
@@ -1149,8 +1287,8 @@
                                 }
                                 sundayCn.push(entry);
                             } else if (cat === 'vegetables') {
-                                if (channel === 'cn_only') {
-                                    if (storage === 'durable') {
+                                if (channel === 'cn_only' || firstIdx <= 2) {
+                                    if (firstIdx >= 3 && storage === 'durable') {
                                         entry.actionTag = '🛡️ 后半周开封';
                                         entry.actionTagClass = 'bg-purple-50 text-purple-600';
                                     } else {
@@ -1159,13 +1297,8 @@
                                     }
                                     sundayCn.push(entry);
                                 } else {
-                                    if (firstIdx <= 2) {
-                                        entry.actionTag = '🔥 前半周用';
-                                        entry.actionTagClass = 'bg-orange-50 text-orange-600';
-                                    } else {
-                                        entry.actionTag = '🥬 周中鲜补';
-                                        entry.actionTagClass = 'bg-emerald-50 text-emerald-600';
-                                    }
+                                    entry.actionTag = '🥬 周中鲜补';
+                                    entry.actionTagClass = 'bg-emerald-50 text-emerald-600';
                                     midweekLocal.push(entry);
                                 }
                             } else if (cat === 'fruits') {
@@ -1190,8 +1323,33 @@
                         });
                     });
 
+                    // Pull any low items from 🧊 冰箱 that aren't already in the shopping lists
+                    freezerLowItems.value.forEach(fItem => {
+                        if (includedFreezerKeys.has(fItem.name)) return;
+                        const liveIng = ingByPlain.get(stripEmoji(fItem.name));
+                        const channel = liveIng?.channel || (fItem.category === 'meats' ? 'cn_only' : 'local');
+                        const isEggItem = stripEmoji(fItem.name) === '鸡蛋' || fItem.name.includes('鸡蛋');
+                        const entry = {
+                            key: 'f-' + fItem.name,
+                            item: { ingredient_id: liveIng?.id || fItem.name, name: fItem.name, checked: false },
+                            isFridgeOnly: true,
+                            fridgeItem: fItem,
+                            category: fItem.category,
+                            channel,
+                            storage: liveIng?.storage || 'frozen_pantry',
+                            usages: [],
+                            firstIdx: 99,
+                            firstMealIdx: 99,
+                            catRank: catRank[fItem.category] ?? 4,
+                            actionTag: fItem.unlimited ? '⚠️ 常备快没了' : (fItem.qty === 0 ? '⚠️ 库存已空' : `⚠️ 冰箱仅剩${fItem.qty}份`),
+                            actionTagClass: 'bg-amber-50 text-amber-600'
+                        };
+                        if (channel === 'cn_only' || (fItem.category === 'meats' && !isEggItem)) sundayCn.push(entry);
+                        else midweekLocal.push(entry);
+                    });
+
                     const sortEntries = (arr) => arr.sort((a, b) =>
-                        a.catRank - b.catRank || a.firstIdx - b.firstIdx || a.firstMealIdx - b.firstMealIdx || (a.item.id || 0) - (b.item.id || 0)
+                        a.catRank - b.catRank || a.firstIdx - b.firstIdx || a.firstMealIdx - b.firstMealIdx || String(a.item.name).localeCompare(String(b.item.name), 'zh-CN')
                     );
 
                     return [
@@ -1199,7 +1357,7 @@
                             key: 'sunday_cn',
                             icon: '🛒',
                             title: '周日华超清单',
-                            subtitle: '买齐整周肉类 + 华超鲜菜/耐放菜 + 前半周水果',
+                            subtitle: '肉类 + 华超鲜菜/耐放菜 + 前半周菜果 + 告急补货',
                             titleClass: 'text-teal-700',
                             items: sortEntries(sundayCn)
                         },
@@ -1207,17 +1365,9 @@
                             key: 'midweek_local',
                             icon: '🥬',
                             title: '周中本地超市清单',
-                            subtitle: '周三/周四 10 分钟快买西超鲜菜 + 后半周水果（不买肉）',
+                            subtitle: '周三/周四快买西超鲜菜 + 后半周水果 + 告急补货（不买肉）',
                             titleClass: 'text-emerald-700',
                             items: sortEntries(midweekLocal)
-                        },
-                        {
-                            key: 'pantry_check',
-                            icon: '🧊',
-                            title: '冰箱冷冻 / 干货核对单',
-                            subtitle: '本周用到的常备菜、丸子与主食，缺哪样顺手补',
-                            titleClass: 'text-sky-700',
-                            items: sortEntries(pantryCheck)
                         }
                     ];
                 });
@@ -1411,6 +1561,10 @@
                     return count;
                 };
 
+                const frozenPantryVeggies = computed(() =>
+                    (ingredients.vegetables || []).filter(v => v.storage === 'frozen_pantry')
+                );
+
                 const freezerList = computed(() => {
                     return Object.entries(freezerItems.value || {}).map(([name, meta]) => {
                         const unlimited = Boolean(meta?.unlimited);
@@ -1418,7 +1572,7 @@
                         const qty = Math.max(0, Number(meta?.qty) || 0);
                         const threshold = Math.max(0, Number(meta?.threshold ?? 2));
                         const batchSize = Math.max(1, Number(meta?.batchSize ?? 6));
-                        const category = meta?.category === 'staples' ? 'staples' : 'meats';
+                        const category = meta?.category === 'staples' ? 'staples' : (meta?.category === 'vegetables' ? 'vegetables' : 'meats');
                         const planned = unlimited ? 0 : getFreezerPlannedCount(name);
                         const isLow = unlimited ? lowFlag : (qty <= threshold || (planned > 0 && qty < planned));
                         return {
@@ -1445,15 +1599,17 @@
 
                 const freezerGroups = computed(() => {
                     const orderMap = {};
-                    ['meats', 'staples'].forEach(cat => {
+                    ['meats', 'staples', 'vegetables'].forEach(cat => {
                         (ingredients[cat] || []).forEach((ing, idx) => { orderMap[ing.name] = idx; });
                     });
                     const sortStable = (arr) => [...arr].sort((a, b) => (a.unlimited ? 1 : 0) - (b.unlimited ? 1 : 0) || (orderMap[a.name] ?? 999) - (orderMap[b.name] ?? 999) || a.name.localeCompare(b.name, 'zh-CN'));
                     const meats = sortStable(freezerList.value.filter(i => i.category === 'meats'));
                     const staples = sortStable(freezerList.value.filter(i => i.category === 'staples'));
+                    const veggies = sortStable(freezerList.value.filter(i => i.category === 'vegetables'));
                     return [
                         { key: 'meats', icon: '🥩', title: '肉类分装', items: meats, totalQty: meats.filter(i => !i.unlimited).reduce((s, i) => s + i.qty, 0) },
-                        { key: 'staples', icon: '🍚', title: '主食备菜与常备', items: staples, totalQty: staples.filter(i => !i.unlimited).reduce((s, i) => s + i.qty, 0) }
+                        { key: 'staples', icon: '🍚', title: '主食备菜与常备', items: staples, totalQty: staples.filter(i => !i.unlimited).reduce((s, i) => s + i.qty, 0) },
+                        { key: 'vegetables', icon: '❄️', title: '冷冻常备菜', items: veggies, totalQty: veggies.filter(i => !i.unlimited).reduce((s, i) => s + i.qty, 0) }
                     ];
                 });
 
@@ -1525,7 +1681,7 @@
                         freezerItems.value = next;
                         showToast(`已将 ${name} 移出冰箱`, 'info');
                     } else {
-                        const unlimited = isDefaultUnlimitedItem(name);
+                        const unlimited = category === 'vegetables' || isDefaultUnlimitedItem(name);
                         next[name] = {
                             category,
                             unlimited,
@@ -2089,22 +2245,52 @@
                     });
                 };
 
+                const getDefaultAttrForNewIngredient = (cat) => {
+                    if (cat === 'meats') return { channel: 'cn_only', storage: 'fresh' };
+                    if (cat === 'staples') return { channel: 'cn_only', storage: 'frozen_pantry' };
+                    if (cat === 'vegetables') {
+                        if (vegBasketFilter.value === 'frozen_pantry') return { channel: 'local', storage: 'frozen_pantry' };
+                        if (vegBasketFilter.value === 'cn_fresh') return { channel: 'cn_only', storage: 'fresh' };
+                        if (vegBasketFilter.value === 'cn_durable') return { channel: 'cn_only', storage: 'durable' };
+                        return { channel: 'local', storage: 'fresh' };
+                    }
+                    return { channel: 'local', storage: 'fresh' };
+                };
+
                 const addIngredient = async (cat) => {
                     const val = newIngredients[cat].trim();
                     if (!val) return;
-                    if (allIngredientsList.value.some(i => i.name === val)) { showToast('食材已存在', 'error'); return; }
+                    const normName = (s) => stripEmoji(s).replace(/\s+/g, '').toLowerCase();
+                    const targetNorm = normName(val);
+                    const dup = allIngredientsList.value.find(
+                        i => i.name.trim() === val || (targetNorm && normName(i.name) === targetNorm)
+                    );
+                    if (dup) { showToast(`食材「${dup.name}」已存在`, 'error'); return; }
                     if (!db) return;
                     await withSync(async () => {
-                        const { data, error } = await db.from('baby_ingredients').insert({ category: cat, name: val }).select().single();
-                        if (error || !data) { showToast('添加失败: ' + (error?.message || '未知错误'), 'error'); return; }
+                        const defaults = getDefaultAttrForNewIngredient(cat);
+                        let res = await db
+                            .from('baby_ingredients')
+                            .insert({ category: cat, name: val, channel: defaults.channel, storage: defaults.storage })
+                            .select()
+                            .single();
+                        if (res.error && /column .* does not exist|schema cache/i.test(res.error.message || '')) {
+                            res = await db.from('baby_ingredients').insert({ category: cat, name: val }).select().single();
+                        }
+                        if (res.error || !res.data) {
+                            console.error('addIngredient error:', res.error);
+                            showToast('添加失败: ' + (res.error?.message || '未知错误'), 'error');
+                            return;
+                        }
+                        const data = res.data;
                         ingredients[cat].push({
                             id: data.id,
                             name: data.name,
-                            channel: data.channel || 'local',
-                            storage: data.storage || 'fresh'
+                            channel: data.channel || defaults.channel,
+                            storage: data.storage || defaults.storage
                         });
                         newIngredients[cat] = '';
-                        showToast('已添加 ' + val, 'success');
+                        showToast(`已添加 ${val}（点标签可改渠道/储存）`, 'success');
                     });
                 };
 
@@ -2226,29 +2412,368 @@
                         }
 
                         await loadMenus();
+                        await syncGroceryWithCurrentMenus();
+                        showToast(`已删除 ${day.date} 排餐并更新采购清单`, 'success');
+                    });
+                };
 
-                        // Remove grocery rows no longer used by any remaining menu day (preserving existing checkmarks)
-                        if (currentGroceryDate.value) {
-                            const remainingIds = new Set();
-                            weeklyMenu.value.forEach(d => {
-                                if (d.date < currentGroceryDate.value) return;
-                                mealTypes.forEach(mt => {
-                                    (d[mt] || []).forEach(it => {
-                                        if (it?.ingredient_id) remainingIds.add(it.ingredient_id);
-                                    });
-                                });
+                // ========== Menu Day Edit & Swapping ==========
+                const syncGroceryWithCurrentMenus = async () => {
+                    if (!db) return;
+                    const groceryDate = currentGroceryDate.value || weeklyMenu.value[0]?.date;
+                    if (!groceryDate) return;
+                    const neededIds = new Set();
+                    weeklyMenu.value.forEach(d => {
+                        if (d.date < groceryDate) return;
+                        mealTypes.forEach(mt => {
+                            (d[mt] || []).forEach(it => {
+                                if (it?.ingredient_id) neededIds.add(it.ingredient_id);
                             });
-                            const obsoleteRowIds = Object.values(shoppingList.value)
-                                .flat()
-                                .filter(g => !remainingIds.has(g.ingredient_id))
-                                .map(g => g.id);
-                            if (obsoleteRowIds.length > 0) {
-                                await db.from('baby_grocery').delete().in('id', obsoleteRowIds);
+                        });
+                    });
+
+                    const { data: existingRows, error: fetchErr } = await db
+                        .from('baby_grocery')
+                        .select('id, ingredient_id')
+                        .eq('date', groceryDate);
+                    if (fetchErr) {
+                        console.error('syncGroceryWithCurrentMenus fetch error:', fetchErr);
+                        return;
+                    }
+
+                    const existingIds = new Set();
+                    const obsoleteRowIds = [];
+                    (existingRows || []).forEach(r => {
+                        if (!neededIds.has(r.ingredient_id) || existingIds.has(r.ingredient_id)) {
+                            obsoleteRowIds.push(r.id);
+                        } else {
+                            existingIds.add(r.ingredient_id);
+                        }
+                    });
+
+                    const toInsert = Array.from(neededIds)
+                        .filter(id => !existingIds.has(id))
+                        .map(id => ({ date: groceryDate, ingredient_id: id, checked: false }));
+
+                    if (obsoleteRowIds.length > 0) {
+                        await db.from('baby_grocery').delete().in('id', obsoleteRowIds);
+                    }
+                    if (toInsert.length > 0) {
+                        await db.from('baby_grocery').insert(toInsert);
+                    }
+                    await loadGrocery(groceryDate);
+                };
+
+                const swapLunchDinner = async (day) => {
+                    if (!db || !day?.id) return;
+                    await withSync(async () => {
+                        const { data: rows, error: fetchErr } = await db
+                            .from('baby_menu_items')
+                            .select('meal_type, ingredient_id')
+                            .eq('menu_id', day.id)
+                            .in('meal_type', ['lunch', 'dinner']);
+                        if (fetchErr) { showToast('对调失败', 'error'); return; }
+
+                        const prevRows = (rows || []).map(r => ({
+                            menu_id: day.id,
+                            meal_type: r.meal_type,
+                            ingredient_id: r.ingredient_id
+                        }));
+                        const swappedRows = prevRows.map(r => ({
+                            menu_id: day.id,
+                            meal_type: r.meal_type === 'lunch' ? 'dinner' : 'lunch',
+                            ingredient_id: r.ingredient_id
+                        }));
+
+                        const { error: delErr } = await db
+                            .from('baby_menu_items')
+                            .delete()
+                            .eq('menu_id', day.id)
+                            .in('meal_type', ['lunch', 'dinner']);
+                        if (delErr) { showToast('对调失败', 'error'); return; }
+
+                        if (swappedRows.length > 0) {
+                            const { error: insErr } = await db.from('baby_menu_items').insert(swappedRows);
+                            if (insErr) {
+                                if (prevRows.length > 0) await db.from('baby_menu_items').insert(prevRows);
+                                showToast('对调失败', 'error');
+                                return;
                             }
-                            await loadGrocery(currentGroceryDate.value);
                         }
 
-                        showToast(`已删除 ${day.date} 排餐并更新采购清单`, 'success');
+                        // Swap cached lunch/dinner recipes for this day
+                        const dayRec = menuRecipes.value?.[day.date];
+                        if (dayRec && (dayRec.lunch || dayRec.dinner)) {
+                            const nextDayRec = { ...dayRec };
+                            const tmp = nextDayRec.lunch;
+                            if (nextDayRec.dinner) nextDayRec.lunch = nextDayRec.dinner;
+                            else delete nextDayRec.lunch;
+                            if (tmp) nextDayRec.dinner = tmp;
+                            else delete nextDayRec.dinner;
+                            const nextAll = { ...(menuRecipes.value || {}), [day.date]: nextDayRec };
+                            menuRecipes.value = nextAll;
+                            await saveConfigKey('menu_recipes', nextAll, 'AI 排餐推荐做法');
+                        }
+
+                        await loadMenus();
+                        await syncGroceryWithCurrentMenus();
+                        showToast(`⇄ 已对调 ${getDayOfWeek(day.date)} 午餐与晚餐`, 'success');
+                    });
+                };
+
+                const menuEditModal = reactive({
+                    show: false,
+                    saving: false,
+                    autoRefreshRecipes: true,
+                    id: null,
+                    date: '',
+                    openMeal: null,
+                    swapTargetDate: '',
+                    meals: { breakfast: [], lunch: [], dinner: [], fruit: [] },
+                    dishes: { breakfast: '', lunch: '', dinner: '', fruit: '' },
+                    methods: { breakfast: '', lunch: '', dinner: '', fruit: '' },
+                    origSigs: { breakfast: '', lunch: '', dinner: '', fruit: '' },
+                    origDishes: { breakfast: '', lunch: '', dinner: '', fruit: '' }
+                });
+
+                const mealIngredientSig = (list) => (list || [])
+                    .map(i => i.id || i.ingredient_id)
+                    .filter(Boolean)
+                    .sort((a, b) => a - b)
+                    .join(',');
+
+                const refreshRecipesWithAI = async (mealsToRefresh) => {
+                    if (!db || !Array.isArray(mealsToRefresh) || mealsToRefresh.length === 0) return { ok: false, count: 0 };
+                    try {
+                        const { data, error } = await db.functions.invoke('smooth-action', {
+                            body: {
+                                mode: 'recipes_only',
+                                meals: mealsToRefresh
+                            }
+                        });
+                        if (error || !Array.isArray(data?.recipes) || data.recipes.length === 0) {
+                            console.warn('refreshRecipesWithAI fallback:', error, data);
+                            return { ok: false, count: 0 };
+                        }
+                        const nextAll = { ...(menuRecipes.value || {}) };
+                        let count = 0;
+                        data.recipes.forEach(r => {
+                            if (!r?.date || !r?.meal_type) return;
+                            const dayObj = { ...(nextAll[r.date] || {}) };
+                            dayObj[r.meal_type] = {
+                                dish: r.dish || '',
+                                method: r.meal_type === 'fruit' ? '' : (r.method || '')
+                            };
+                            nextAll[r.date] = dayObj;
+                            count++;
+                        });
+                        if (count > 0) {
+                            menuRecipes.value = nextAll;
+                            await saveConfigKey('menu_recipes', nextAll, 'AI 排餐推荐做法');
+                        }
+                        return { ok: count > 0, count };
+                    } catch (e) {
+                        console.warn('refreshRecipesWithAI error:', e);
+                        return { ok: false, count: 0 };
+                    }
+                };
+
+                const menuSwapDayOptions = computed(() =>
+                    weeklyMenu.value.filter(d => d.date !== menuEditModal.date)
+                );
+
+                const openMenuEditModal = (day) => {
+                    if (!day) return;
+                    if (allIngredientsList.value.length === 0) loadIngredients();
+                    menuEditModal.id = day.id;
+                    menuEditModal.date = day.date;
+                    menuEditModal.saving = false;
+                    menuEditModal.openMeal = null;
+                    menuEditModal.swapTargetDate = '';
+                    mealTypes.forEach(mt => {
+                        const mapped = (day[mt] || []).map(it => ({
+                            id: it.ingredient_id || it.id,
+                            name: it.name
+                        })).filter(it => it.id);
+                        menuEditModal.meals[mt] = mapped;
+                        const rec = getMealRecipe(day.date, mt);
+                        menuEditModal.dishes[mt] = rec?.dish || '';
+                        menuEditModal.methods[mt] = rec?.method || '';
+                        menuEditModal.origSigs[mt] = mealIngredientSig(mapped);
+                        menuEditModal.origDishes[mt] = rec?.dish || '';
+                    });
+                    menuEditModal.show = true;
+                };
+
+                const editDayFromRecipeModal = () => {
+                    const target = weeklyMenu.value.find(d => d.date === recipeModal.date);
+                    recipeModal.show = false;
+                    if (target) openMenuEditModal(target);
+                };
+
+                const swapMenuEditLunchDinner = () => {
+                    ['meals', 'dishes', 'methods', 'origSigs', 'origDishes'].forEach(field => {
+                        const tmp = menuEditModal[field].lunch;
+                        menuEditModal[field].lunch = menuEditModal[field].dinner;
+                        menuEditModal[field].dinner = tmp;
+                    });
+                    showToast('已对调午/晚餐，点下方保存生效', 'info');
+                };
+
+                const toggleMenuEditIngredient = (mealKey, ing) => {
+                    const list = menuEditModal.meals[mealKey];
+                    const idx = list.findIndex(i => i.id === ing.id);
+                    if (idx >= 0) list.splice(idx, 1);
+                    else list.push({ id: ing.id, name: ing.name });
+                };
+
+                const confirmSwapMenuDays = async () => {
+                    if (!db || !menuEditModal.id || !menuEditModal.swapTargetDate) return;
+                    const dayA = weeklyMenu.value.find(d => d.id === menuEditModal.id);
+                    const dayB = weeklyMenu.value.find(d => d.date === menuEditModal.swapTargetDate);
+                    if (!dayA || !dayB) return;
+
+                    await withSync(async () => {
+                        const { data: rows, error: fetchErr } = await db
+                            .from('baby_menu_items')
+                            .select('menu_id, meal_type, ingredient_id')
+                            .in('menu_id', [dayA.id, dayB.id]);
+                        if (fetchErr) { showToast('对调失败', 'error'); return; }
+
+                        const prevRows = (rows || []).map(r => ({
+                            menu_id: r.menu_id,
+                            meal_type: r.meal_type,
+                            ingredient_id: r.ingredient_id
+                        }));
+                        const swappedRows = prevRows.map(r => ({
+                            menu_id: r.menu_id === dayA.id ? dayB.id : dayA.id,
+                            meal_type: r.meal_type,
+                            ingredient_id: r.ingredient_id
+                        }));
+
+                        const { error: delErr } = await db
+                            .from('baby_menu_items')
+                            .delete()
+                            .in('menu_id', [dayA.id, dayB.id]);
+                        if (delErr) { showToast('对调失败', 'error'); return; }
+
+                        if (swappedRows.length > 0) {
+                            const { error: insErr } = await db.from('baby_menu_items').insert(swappedRows);
+                            if (insErr) {
+                                if (prevRows.length > 0) await db.from('baby_menu_items').insert(prevRows);
+                                showToast('对调失败', 'error');
+                                return;
+                            }
+                        }
+
+                        // Swap recipes between dayA and dayB
+                        const nextAll = { ...(menuRecipes.value || {}) };
+                        const recA = nextAll[dayA.date];
+                        const recB = nextAll[dayB.date];
+                        if (recB) nextAll[dayA.date] = recB;
+                        else delete nextAll[dayA.date];
+                        if (recA) nextAll[dayB.date] = recA;
+                        else delete nextAll[dayB.date];
+                        menuRecipes.value = nextAll;
+                        await saveConfigKey('menu_recipes', nextAll, 'AI 排餐推荐做法');
+
+                        menuEditModal.show = false;
+                        await loadMenus();
+                        await syncGroceryWithCurrentMenus();
+                        showToast(`⇄ 已对调 ${dayA.date.slice(5)} 与 ${dayB.date.slice(5)} 并更新采购清单`, 'success');
+                    });
+                };
+
+                const saveMenuEditModal = async () => {
+                    if (!db || !menuEditModal.id || menuEditModal.saving) return;
+                    menuEditModal.saving = true;
+                    await withSync(async () => {
+                        try {
+                            const { data: prevData, error: fetchErr } = await db
+                                .from('baby_menu_items')
+                                .select('menu_id, meal_type, ingredient_id')
+                                .eq('menu_id', menuEditModal.id);
+                            if (fetchErr) { showToast('保存失败', 'error'); return; }
+
+                            const prevRows = (prevData || []).map(r => ({
+                                menu_id: r.menu_id,
+                                meal_type: r.meal_type,
+                                ingredient_id: r.ingredient_id
+                            }));
+
+                            const nextRows = [];
+                            const changedMealsForAI = [];
+                            mealTypes.forEach(mt => {
+                                const seenIds = new Set();
+                                const uniqueMealIngs = [];
+                                (menuEditModal.meals[mt] || []).forEach(ing => {
+                                    if (ing?.id && !seenIds.has(ing.id)) {
+                                        seenIds.add(ing.id);
+                                        uniqueMealIngs.push(ing);
+                                        nextRows.push({
+                                            menu_id: menuEditModal.id,
+                                            meal_type: mt,
+                                            ingredient_id: ing.id
+                                        });
+                                    }
+                                });
+                                const nextSig = mealIngredientSig(uniqueMealIngs);
+                                const ingChanged = nextSig !== menuEditModal.origSigs[mt];
+                                const dishManuallyEdited = (menuEditModal.dishes[mt] || '').trim() !== (menuEditModal.origDishes[mt] || '').trim();
+                                if (ingChanged && uniqueMealIngs.length > 0 && !dishManuallyEdited) {
+                                    changedMealsForAI.push({
+                                        date: menuEditModal.date,
+                                        meal_type: mt,
+                                        ingredients: uniqueMealIngs.map(i => i.name)
+                                    });
+                                }
+                            });
+
+                            const { error: delErr } = await db
+                                .from('baby_menu_items')
+                                .delete()
+                                .eq('menu_id', menuEditModal.id);
+                            if (delErr) { showToast('保存失败', 'error'); return; }
+
+                            if (nextRows.length > 0) {
+                                const { error: insErr } = await db.from('baby_menu_items').insert(nextRows);
+                                if (insErr) {
+                                    if (prevRows.length > 0) await db.from('baby_menu_items').insert(prevRows);
+                                    showToast('保存失败', 'error');
+                                    return;
+                                }
+                            }
+
+                            // Save current manual/preserved recipes first
+                            const dayRec = {};
+                            mealTypes.forEach(mt => {
+                                if ((menuEditModal.meals[mt] || []).length === 0) return;
+                                const dish = (menuEditModal.dishes[mt] || '').trim();
+                                const method = (menuEditModal.methods[mt] || '').trim();
+                                if (dish || method) {
+                                    dayRec[mt] = { dish, method: mt === 'fruit' ? '' : method };
+                                }
+                            });
+                            const nextAll = { ...(menuRecipes.value || {}) };
+                            if (Object.keys(dayRec).length > 0) nextAll[menuEditModal.date] = dayRec;
+                            else delete nextAll[menuEditModal.date];
+                            menuRecipes.value = nextAll;
+                            await saveConfigKey('menu_recipes', nextAll, 'AI 排餐推荐做法');
+
+                            await loadMenus();
+                            await syncGroceryWithCurrentMenus();
+
+                            let aiMsg = '';
+                            if (menuEditModal.autoRefreshRecipes && changedMealsForAI.length > 0) {
+                                const aiRes = await refreshRecipesWithAI(changedMealsForAI);
+                                aiMsg = aiRes.ok ? '，已用 AI 更新做法 ✨' : '（AI 做法更新未生效，请部署新版云函数）';
+                            }
+
+                            menuEditModal.show = false;
+                            showToast(`已保存 ${menuEditModal.date.slice(5)} 排餐并更新采购清单${aiMsg}`, 'success');
+                        } finally {
+                            menuEditModal.saving = false;
+                        }
                     });
                 };
 
@@ -2541,34 +3066,62 @@
                                 if (gUpdErr) throw gUpdErr;
                             }
 
-                            // Update cached recipe text if ingredient was replaced
-                            let recipesUpdated = false;
-                            const updatedRecipes = { ...(menuRecipes.value || {}) };
-                            weeklyMenu.value.forEach(day => {
-                                const dayRec = updatedRecipes[day.date];
-                                if (!dayRec) return;
-                                const nextDayRec = { ...dayRec };
+                            // Record which (date, meal_type) slots were affected before reloading
+                            const affectedSlots = [];
+                            targetMenuDays.forEach(day => {
                                 mealTypes.forEach(mt => {
-                                    const r = nextDayRec[mt];
-                                    if (r && typeof r === 'object') {
-                                        const nextDish = (r.dish || '').split(item.name).join(newIng.name);
-                                        const nextMethod = (r.method || '').split(item.name).join(newIng.name);
-                                        if (nextDish !== (r.dish || '') || nextMethod !== (r.method || '')) {
-                                            nextDayRec[mt] = { dish: nextDish, method: nextMethod };
-                                            recipesUpdated = true;
-                                        }
+                                    if ((day[mt] || []).some(it => it.ingredient_id === oldIngId)) {
+                                        affectedSlots.push({ date: day.date, meal_type: mt });
                                     }
                                 });
-                                updatedRecipes[day.date] = nextDayRec;
                             });
-                            if (recipesUpdated) {
-                                menuRecipes.value = updatedRecipes;
-                                await saveConfigKey('menu_recipes', updatedRecipes, 'AI 排餐推荐做法');
-                            }
 
                             await loadMenus();
                             if (weeklyMenu.value.length > 0) await loadGrocery(currentGroceryDate.value);
-                            showToast(`已将 ${item.name} 替换为 ${newIng.name}`, 'success');
+
+                            // Try regenerating recipes for affected meals with AI; fall back to text replacement if unavailable
+                            const affectedMealsForAI = affectedSlots.map(slot => {
+                                const dayObj = weeklyMenu.value.find(d => d.date === slot.date);
+                                const ings = (dayObj?.[slot.meal_type] || []).map(i => i.name).filter(Boolean);
+                                return ings.length > 0 ? { date: slot.date, meal_type: slot.meal_type, ingredients: ings } : null;
+                            }).filter(Boolean);
+
+                            const aiRes = affectedMealsForAI.length > 0
+                                ? await refreshRecipesWithAI(affectedMealsForAI)
+                                : { ok: false, count: 0 };
+
+                            if (!aiRes.ok) {
+                                let recipesUpdated = false;
+                                const updatedRecipes = { ...(menuRecipes.value || {}) };
+                                targetMenuDays.forEach(day => {
+                                    const dayRec = updatedRecipes[day.date];
+                                    if (!dayRec) return;
+                                    const nextDayRec = { ...dayRec };
+                                    mealTypes.forEach(mt => {
+                                        const r = nextDayRec[mt];
+                                        if (r && typeof r === 'object') {
+                                            const nextDish = (r.dish || '').split(item.name).join(newIng.name);
+                                            const nextMethod = (r.method || '').split(item.name).join(newIng.name);
+                                            if (nextDish !== (r.dish || '') || nextMethod !== (r.method || '')) {
+                                                nextDayRec[mt] = { dish: nextDish, method: nextMethod };
+                                                recipesUpdated = true;
+                                            }
+                                        }
+                                    });
+                                    updatedRecipes[day.date] = nextDayRec;
+                                });
+                                if (recipesUpdated) {
+                                    menuRecipes.value = updatedRecipes;
+                                    await saveConfigKey('menu_recipes', updatedRecipes, 'AI 排餐推荐做法');
+                                }
+                            }
+
+                            showToast(
+                                aiRes.ok
+                                    ? `已将 ${item.name} 替换为 ${newIng.name}，并同步更新 AI 做法 ✨`
+                                    : `已将 ${item.name} 替换为 ${newIng.name}`,
+                                'success'
+                            );
                         } catch (e) {
                             console.error('confirmGroceryReplace error:', e);
                             showToast('替换失败，请重试', 'error');
@@ -2988,7 +3541,9 @@
                     mainMeals, vegCounts, updateVegCount,
                     babyProfile, babyAgeLabel, aiNote, noteModal, quickNoteTags, openNoteModal, appendQuickNote, saveNoteModal, setNextMondayStart,
                     getMealRecipe, recipeModal, openRecipeModal, getGroceryUsage, getCategoryCheckedCount, getSortedGroceryItems, groceryWaveGroups,
-                    todayDateStr, weeklyMenu, menuStartDate, generateMenuAI, deleteMenuDay, aiGenerating, aiElapsedSec, getDayOfWeek, formatMealDisplay, menuDayCount, loadMenus,
+                    todayDateStr, weeklyMenu, menuStartDate, generateMenuAI, deleteMenuDay, swapLunchDinner,
+                    menuEditModal, menuSwapDayOptions, openMenuEditModal, editDayFromRecipeModal, swapMenuEditLunchDinner, toggleMenuEditIngredient, confirmSwapMenuDays, saveMenuEditModal,
+                    aiGenerating, aiElapsedSec, getDayOfWeek, formatMealDisplay, menuDayCount, loadMenus,
                     currentGroceryDate, shoppingList, toggleGroceryCheck, triggerGroceryReplace,
                     replaceModal, confirmGroceryReplace,
                     recordForm, mealConfig, historyMealLabels, feedbackOptions, ratingEmojiMap, recordFeedback, toggleMealRating, getEffectiveItemRating, cycleItemRating, getItemChipClass, getHistoryFeedback, formatHistoryMealWithItems, toggleRecordIngredient,
@@ -3001,7 +3556,7 @@
                     visibleStats, maxStatCount, hasMoreStats, showMoreStats, statsLoading,
                     neglectedLoaded, neglectedByCategory, neglectedTotalCount,
                     trendIngredient, trendIngredientOptions, trendChartPoints, trendPolylinePoints, trendXLabels, trendSummary, selectedTrendIdx, selectedTrendPoint,
-                    autoDeductFreezer, freezerList, freezerLowItems, freezerLowCount, freezerGroups,
+                    autoDeductFreezer, frozenPantryVeggies, freezerList, freezerLowItems, freezerLowCount, freezerGroups,
                     freezerAddModal, freezerEditModal, openFreezerAddModal, toggleFreezerTrack, isTrackedInFreezer,
                     adjustFreezerQty, toggleUnlimitedLow, restockFreezerItem, restockAllFreezerLow, openFreezerEditModal, saveFreezerEditModal, removeFreezerItem,
                     formatFreezerDate, getFreezerShortageReason, getGroceryFreezerBadge
