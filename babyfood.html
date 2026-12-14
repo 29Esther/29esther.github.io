@@ -112,165 +112,452 @@
                 </div>
             </section>
 
-            <section v-show="currentTab === 'menu'" class="space-y-4">
-                <div class="flex justify-between items-center mb-1 px-1">
-                    <h2 class="font-bold text-lg text-slate-700">排期表</h2>
-                    <button @click="openNoteModal" :disabled="aiGenerating" class="bg-teal-600 text-white px-5 py-2.5 rounded-full text-sm font-bold shadow-lg active:scale-95 transition disabled:opacity-50">
-                        <span v-if="aiGenerating">🧠 思考中 {{ aiElapsedSec }}s...</span>
-                        <span v-else>✨ 智能排餐</span>
+            <!-- ========== TAB 1: SHOPPING-FIRST 3-STAGE WORKBENCH ========== -->
+            <section v-show="currentTab === 'shop'" class="space-y-4">
+                <!-- 3-step stage bar -->
+                <div class="bg-slate-200/70 p-1 rounded-2xl grid grid-cols-3 gap-1">
+                    <button v-for="st in [{n: 1, label: '① 选天荐单'}, {n: 2, label: '② 华超实采'}, {n: 3, label: '③ 分装+周中补'}]" :key="st.n"
+                        @click="setShopStage(st.n)"
+                        :class="['py-2 px-1 rounded-xl text-xs font-bold transition truncate',
+                            shopDraft.stage === st.n ? 'bg-white text-teal-700 shadow-sm' : 'text-slate-500']">
+                        {{ st.label }}
                     </button>
                 </div>
 
-                <!-- One-line summary bar (tap to open plan & note modal) -->
-                <button @click="openNoteModal" class="w-full bg-white rounded-2xl px-3.5 py-3 shadow-sm border border-slate-100 flex items-center justify-between gap-2 text-left active:scale-[0.99] transition">
-                    <div class="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
-                        <span class="text-xs font-bold bg-teal-50 text-teal-700 px-2 py-0.5 rounded-lg shrink-0">👶 {{ babyAgeLabel }}</span>
-                        <span v-if="babyProfile.allergies.length > 0" class="text-[11px] bg-rose-50 text-rose-600 px-2 py-0.5 rounded-lg shrink-0 max-w-[100px] truncate">
-                            🚫 {{ babyProfile.allergies.join('、') }}
-                        </span>
-                        <span v-if="aiNote" class="text-xs text-slate-600 truncate">
-                            📝 {{ aiNote }}
-                        </span>
-                        <span v-else class="text-xs text-slate-400 truncate">
-                            {{ menuStartDate.slice(5) }} 起排 {{ menuDayCount }} 天 · 添加备注
-                        </span>
-                    </div>
-                    <span class="text-[11px] font-bold text-teal-600 shrink-0">设置 ›</span>
-                </button>
-
-                <div v-for="day in weeklyMenu" :key="day.date" class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
-                    <div class="flex justify-between items-center border-b border-slate-50 pb-2 mb-3">
-                        <div class="flex items-center gap-2">
-                            <span class="text-slate-400 text-sm font-medium">{{ day.date }}</span>
-                            <span v-if="day.date === todayDateStr" class="text-[10px] bg-teal-50 text-teal-600 px-1.5 py-0.5 rounded-md font-bold">今天</span>
-                        </div>
-                        <div class="flex items-center gap-1.5">
-                            <span class="text-teal-600 font-bold text-sm mr-0.5">{{ getDayOfWeek(day.date) }}</span>
-                            <button @click="swapLunchDinner(day)" title="对调午餐和晚餐"
-                                class="text-[11px] font-bold bg-slate-100 text-slate-500 hover:text-teal-600 active:scale-95 transition px-2 py-0.5 rounded-lg">
-                                午⇄晚
-                            </button>
-                            <button @click="openMenuEditModal(day)" title="编辑当天排餐"
-                                class="text-[11px] font-bold bg-teal-50 text-teal-600 active:scale-95 transition px-2 py-0.5 rounded-lg">
-                                编辑
-                            </button>
-                            <button @click="deleteMenuDay(day)" title="删除当天排餐" class="text-slate-300 hover:text-red-400 transition-colors px-1 text-base leading-none">&times;</button>
-                        </div>
-                    </div>
-                    <div class="grid grid-cols-2 gap-3 text-sm">
-                        <div @click="openRecipeModal(day, 'breakfast')"
-                            :class="['bg-orange-50 p-2.5 rounded-xl border border-orange-100', getMealRecipe(day.date, 'breakfast') ? 'cursor-pointer active:scale-[0.98] transition' : '']">
-                            <div class="flex items-center justify-between mb-1">
-                                <p class="text-[10px] text-orange-400 font-black">早</p>
-                                <span v-if="getMealRecipe(day.date, 'breakfast')" class="text-[10px] text-orange-400 font-bold">做法 ›</span>
-                            </div>
-                            <p class="text-slate-700 leading-tight font-medium">{{ formatMealDisplay(day.breakfast) }}</p>
-                            <p v-if="getMealRecipe(day.date, 'breakfast')?.dish" class="text-[11px] text-orange-700/80 mt-1.5 pt-1.5 border-t border-orange-200/60 leading-snug">
-                                👩‍🍳 {{ getMealRecipe(day.date, 'breakfast').dish }}
-                            </p>
-                        </div>
-                        <div @click="openRecipeModal(day, 'lunch')"
-                            :class="['bg-blue-50 p-2.5 rounded-xl border border-blue-100', getMealRecipe(day.date, 'lunch') ? 'cursor-pointer active:scale-[0.98] transition' : '']">
-                            <div class="flex items-center justify-between mb-1">
-                                <p class="text-[10px] text-blue-400 font-black">午</p>
-                                <span v-if="getMealRecipe(day.date, 'lunch')" class="text-[10px] text-blue-400 font-bold">做法 ›</span>
-                            </div>
-                            <p class="text-slate-700 leading-tight font-medium">{{ formatMealDisplay(day.lunch) }}</p>
-                            <p v-if="getMealRecipe(day.date, 'lunch')?.dish" class="text-[11px] text-blue-700/80 mt-1.5 pt-1.5 border-t border-blue-200/60 leading-snug">
-                                👩‍🍳 {{ getMealRecipe(day.date, 'lunch').dish }}
-                            </p>
-                        </div>
-                        <div @click="openRecipeModal(day, 'dinner')"
-                            :class="['bg-indigo-50 p-2.5 rounded-xl border border-indigo-100', getMealRecipe(day.date, 'dinner') ? 'cursor-pointer active:scale-[0.98] transition' : '']">
-                            <div class="flex items-center justify-between mb-1">
-                                <p class="text-[10px] text-indigo-400 font-black">晚</p>
-                                <span v-if="getMealRecipe(day.date, 'dinner')" class="text-[10px] text-indigo-400 font-bold">做法 ›</span>
-                            </div>
-                            <p class="text-slate-700 leading-tight font-medium">{{ formatMealDisplay(day.dinner) }}</p>
-                            <p v-if="getMealRecipe(day.date, 'dinner')?.dish" class="text-[11px] text-indigo-700/80 mt-1.5 pt-1.5 border-t border-indigo-200/60 leading-snug">
-                                👩‍🍳 {{ getMealRecipe(day.date, 'dinner').dish }}
-                            </p>
-                        </div>
-                        <div @click="openRecipeModal(day, 'fruit')"
-                            :class="['bg-rose-50 p-2.5 rounded-xl border border-rose-100', getMealRecipe(day.date, 'fruit') ? 'cursor-pointer active:scale-[0.98] transition' : '']">
-                            <div class="flex items-center justify-between mb-1">
-                                <p class="text-[10px] text-rose-400 font-black">果</p>
-                                <span v-if="getMealRecipe(day.date, 'fruit')" class="text-[10px] text-rose-400 font-bold">小贴士 ›</span>
-                            </div>
-                            <p class="text-slate-700 leading-tight font-medium">{{ formatMealDisplay(day.fruit) }}</p>
-                            <p v-if="getMealRecipe(day.date, 'fruit')?.dish" class="text-[11px] text-rose-700/80 mt-1.5 pt-1.5 border-t border-rose-200/60 leading-snug">
-                                💡 {{ getMealRecipe(day.date, 'fruit').dish }}
-                            </p>
-                        </div>
-                    </div>
-                </div>
-
-                <div v-if="weeklyMenu.length > 0 || freezerLowCount > 0" class="mt-8">
-                    <div class="flex items-baseline justify-between mb-4 px-1">
-                        <h2 class="font-bold text-lg text-slate-700">采购清单</h2>
-                        <span v-if="currentGroceryDate" class="text-xs text-slate-400">自 {{ currentGroceryDate }} 起 · 库存充足项自动隐藏</span>
-                    </div>
-                    <div v-for="wave in groceryWaveGroups" :key="wave.key" v-show="wave.items.length > 0" class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 mb-4">
-                        <div class="flex items-start justify-between gap-2 mb-4">
+                <!-- STAGE 1: Choose dates, days, note & generate reference shopping list + rough preview -->
+                <template v-if="shopDraft.stage === 1">
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-4">
+                        <div class="flex items-center justify-between">
                             <div>
-                                <h3 :class="['font-bold text-sm flex items-center gap-1.5', wave.titleClass]">
-                                    <span>{{ wave.icon }}</span><span>{{ wave.title }}</span>
-                                </h3>
-                                <p class="text-[11px] text-slate-400 mt-0.5">{{ wave.subtitle }}</p>
+                                <h2 class="font-bold text-base text-slate-800">🗓️ 出门前 · 选天出参考单</h2>
+                                <p class="text-[11px] text-slate-400 mt-0.5">AI 结合当季、{{ babyAgeLabel }}营养与冰箱库存极速荐单</p>
                             </div>
-                            <span :class="['text-[11px] font-bold px-2 py-0.5 rounded-lg shrink-0',
-                                getCategoryCheckedCount(wave.items) === wave.items.length
-                                ? 'bg-emerald-50 text-emerald-600'
-                                : 'bg-slate-100 text-slate-500']">
-                                {{ getCategoryCheckedCount(wave.items) }}/{{ wave.items.length }}
-                            </span>
+                            <span class="text-xs font-bold bg-teal-50 text-teal-700 px-2 py-1 rounded-lg shrink-0">👶 {{ babyAgeLabel }}</span>
                         </div>
-                        <div class="space-y-4">
-                            <div v-for="entry in wave.items" :key="entry.key">
-                                <div class="flex items-center justify-between gap-2">
-                                    <label class="flex items-center flex-1 min-w-0 flex-wrap gap-y-1">
-                                        <input v-if="!entry.isFridgeOnly" type="checkbox" :checked="entry.item.checked" @change="toggleGroceryCheck(entry.item)" class="w-5 h-5 rounded-full border-slate-300 text-teal-600 focus:ring-teal-500 transition-all shrink-0">
-                                        <span v-else class="w-5 h-5 rounded-full bg-amber-50 border border-amber-200 text-amber-600 text-[11px] flex items-center justify-center shrink-0">🧊</span>
-                                        <span :class="['ml-3 text-sm transition-all font-medium truncate', entry.item.checked ? 'line-through text-slate-300' : 'text-slate-700']">{{ entry.item.name }}</span>
-                                        <span v-if="entry.usages.length > 0"
-                                            :class="['ml-1.5 text-[10px] px-1.5 py-0.5 rounded-md font-bold shrink-0', entry.item.checked ? 'bg-slate-50 text-slate-300' : 'bg-teal-50 text-teal-600']">
-                                            {{ entry.usages.length }}顿
-                                        </span>
-                                        <span v-if="entry.actionTag"
-                                            :class="['ml-1 text-[10px] px-1.5 py-0.5 rounded-md font-bold shrink-0',
-                                                entry.item.checked ? 'bg-slate-50 text-slate-300' : entry.actionTagClass]">
-                                            {{ entry.actionTag }}
-                                        </span>
-                                        <span v-if="!entry.isFridgeOnly && getGroceryFreezerBadge(entry.item.ingredient_id, entry.item.name)"
-                                            :class="['ml-1 text-[10px] px-1.5 py-0.5 rounded-md font-bold shrink-0',
-                                                entry.item.checked
-                                                ? 'bg-slate-50 text-slate-300'
-                                                : (getGroceryFreezerBadge(entry.item.ingredient_id, entry.item.name).enough ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600')]">
-                                            {{ getGroceryFreezerBadge(entry.item.ingredient_id, entry.item.name).text }}
-                                        </span>
-                                    </label>
-                                    <button v-if="entry.isFridgeOnly" @click="restockFreezerItem(entry.fridgeItem)" class="text-[10px] bg-teal-600 text-white font-bold px-3 py-1.5 rounded-lg active:scale-95 transition shrink-0">
-                                        {{ entry.fridgeItem.unlimited ? '补好了' : `补 +${entry.fridgeItem.batchSize}` }}
-                                    </button>
-                                    <button v-else @click="triggerGroceryReplace(entry.item)" class="text-[10px] bg-slate-100 text-slate-500 px-3 py-1.5 rounded-lg active:bg-slate-200 shrink-0">替换</button>
+
+                        <div class="bg-slate-50 rounded-2xl px-3.5 py-3 border border-slate-100 space-y-2">
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex items-center gap-1.5 min-w-0">
+                                    <span class="text-xs font-bold text-slate-500 shrink-0">📅 起日</span>
+                                    <input type="date" v-model="shopDraft.startDate" :min="todayDateStr"
+                                        class="bg-white border border-slate-200 rounded-xl px-2 py-1 text-xs font-bold text-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-500">
                                 </div>
-                                <div v-if="entry.usages.length > 0" class="ml-8 mt-1.5 flex flex-wrap gap-1.5">
-                                    <button v-for="(u, uIdx) in entry.usages" :key="uIdx" type="button"
-                                        @click="u.hasRecipe && openRecipeModal(u.day, u.mealKey)"
-                                        :class="['text-[11px] text-left px-2 py-0.5 rounded-lg leading-snug transition',
-                                            entry.item.checked
-                                            ? 'bg-slate-50 text-slate-300'
-                                            : (u.hasRecipe ? 'bg-slate-50 text-slate-500 active:bg-teal-50 active:text-teal-700 cursor-pointer' : 'bg-slate-50 text-slate-400 cursor-default')]">
-                                        <span class="font-bold text-slate-400 mr-1">{{ u.when }}</span>{{ u.dish || '已排餐' }}
-                                    </button>
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    <span class="text-xs font-bold text-slate-500">天数</span>
+                                    <select v-model.number="shopDraft.days"
+                                        class="text-xs bg-white border border-slate-200 rounded-xl px-2.5 py-1 font-bold text-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-500">
+                                        <option v-for="n in 7" :key="n" :value="n">{{ n }}</option>
+                                    </select>
                                 </div>
                             </div>
+                            <div class="flex items-center justify-between text-[11px] text-slate-400">
+                                <span>{{ shopDraft.startDate }}（{{ getDayOfWeek(shopDraft.startDate) }}）起排 {{ shopDraft.days }} 天</span>
+                                <button type="button" @click="setShopNextMonday"
+                                    class="text-teal-600 font-bold bg-teal-50 px-2 py-0.5 rounded-lg active:scale-95 transition">
+                                    对齐下周一→周日
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Live fridge inventory awareness -->
+                        <div class="bg-slate-50 rounded-2xl p-3 border border-slate-100 space-y-1.5 text-xs">
+                            <div class="flex items-center justify-between">
+                                <span class="font-bold text-slate-600">🧊 已联动冰箱库存</span>
+                                <button @click="switchTab('fridge')" class="text-[11px] font-bold text-teal-600">管理库存 ›</button>
+                            </div>
+                            <p v-if="freezerStockedSummary.length > 0" class="text-[11px] text-slate-500 leading-relaxed">
+                                <span class="text-emerald-600 font-bold">已有免重买：</span>{{ freezerStockedSummary.join(' · ') }}
+                            </p>
+                            <p v-else class="text-[11px] text-slate-400">冰箱暂无库存记录，可在「🧊 冰箱」录入家中常备肉类和主食</p>
+                            <p v-if="freezerLowItems.length > 0" class="text-[11px] text-amber-600 font-medium">
+                                ⚠️ {{ freezerLowItems.length }} 项库存告急（{{ freezerLowItems.map(i => i.name).join('、') }}），将自动并入参考单
+                            </p>
+                        </div>
+
+                        <!-- Extra note -->
+                        <div>
+                            <label class="text-xs font-bold text-slate-500 block mb-1.5">📝 本周特别备注（可选）</label>
+                            <div class="relative">
+                                <textarea v-model="aiNote" rows="2" placeholder="如：最近偏干多安排汤水、想多吃鱼、不要胡萝卜..."
+                                    class="w-full bg-slate-50 border border-slate-200 rounded-xl pl-3 pr-9 py-2 text-xs text-slate-700 leading-relaxed focus:outline-none focus:ring-2 focus:ring-teal-500 resize-none"></textarea>
+                                <button v-if="aiNote" @click="aiNote = ''" title="清空"
+                                    class="absolute top-2 right-2 w-6 h-6 rounded-full bg-slate-200/80 text-slate-500 flex items-center justify-center text-sm leading-none active:scale-90 transition">
+                                    &times;
+                                </button>
+                            </div>
+                            <div class="flex flex-wrap gap-1.5 mt-2">
+                                <button v-for="tag in quickNoteTags" :key="tag" @click="appendAiNoteTag(tag)"
+                                    class="text-[11px] bg-slate-100 text-slate-600 px-2.5 py-1 rounded-lg active:bg-teal-500 active:text-white transition">
+                                    + {{ tag }}
+                                </button>
+                            </div>
+                        </div>
+
+                        <button @click="generateShoppingDraft" :disabled="aiGenerating"
+                            class="w-full bg-teal-600 text-white py-3.5 rounded-2xl text-sm font-black shadow-lg shadow-teal-100 active:scale-95 transition disabled:opacity-50">
+                            <span v-if="aiGenerating">🧠 生成参考单中 {{ aiElapsedSec }}s...</span>
+                            <span v-else>✨ 生成参考单与粗略预览</span>
+                        </button>
+                    </div>
+                </template>
+
+                <!-- STAGE 2: In-store Supermarket Checkoff & Flexible Swap/Add -->
+                <template v-else-if="shopDraft.stage === 2">
+                    <div v-if="shopDraft.sundayItems.length === 0" class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 text-center space-y-3">
+                        <div class="text-3xl">🛒</div>
+                        <p class="text-sm font-bold text-slate-700">还没有生成本周参考采买单</p>
+                        <p class="text-xs text-slate-400">先在第 ① 步选好天数，让 AI 生成华超参考单与粗略菜单预览，或直接点击下方手动添加买到的食材。</p>
+                        <div class="flex gap-2 justify-center pt-1">
+                            <button @click="setShopStage(1)" class="bg-teal-600 text-white px-5 py-2.5 rounded-full text-xs font-bold shadow-sm active:scale-95 transition">去第 ① 步荐单</button>
+                            <button @click="openShopAddModal('sunday')" class="bg-slate-100 text-slate-600 px-4 py-2.5 rounded-full text-xs font-bold active:scale-95 transition">+ 手动加买</button>
                         </div>
                     </div>
-                </div>
+
+                    <template v-else>
+                        <!-- Collapsible 7-day rough menu preview -->
+                        <div v-if="shopDraft.roughPreview.length > 0 || shopDraft.seasonSummary" class="bg-white rounded-2xl border border-teal-200/80 shadow-sm overflow-hidden">
+                            <button @click="shopShowPreview = !shopShowPreview"
+                                class="w-full px-4 py-3 flex items-center justify-between text-left bg-teal-50/70">
+                                <span class="text-xs font-bold text-teal-700">📋 {{ shopDraft.days }} 天粗略菜单预览（逛超市参考）</span>
+                                <span class="text-xs font-bold text-teal-600 shrink-0">{{ shopShowPreview ? '收起 ▲' : '展开 ▼' }}</span>
+                            </button>
+                            <div v-show="shopShowPreview" class="p-3.5 space-y-2 text-xs">
+                                <p v-if="shopDraft.seasonSummary" class="text-slate-500 pb-2 border-b border-slate-100 leading-relaxed">
+                                    🧠 {{ shopDraft.seasonSummary }}
+                                </p>
+                                <div v-for="r in shopDraft.roughPreview" :key="r.date || r.day" class="flex gap-2 leading-relaxed">
+                                    <span class="font-bold text-teal-600 shrink-0">{{ r.day }}</span>
+                                    <span class="text-slate-700">{{ r.text }}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Collapsible fridge stocked strip -->
+                        <div v-if="freezerStockedSummary.length > 0" class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+                            <button @click="shopShowStocked = !shopShowStocked"
+                                class="w-full px-4 py-2.5 flex items-center justify-between text-xs text-slate-500">
+                                <span>🧊 冰箱已有 {{ freezerStockedSummary.length }} 项免重买</span>
+                                <span class="font-bold text-teal-600">{{ shopShowStocked ? '收起' : '查看 ›' }}</span>
+                            </button>
+                            <div v-show="shopShowStocked" class="px-4 pb-3 text-[11px] text-slate-400 leading-relaxed border-t border-slate-50 pt-2">
+                                {{ freezerStockedSummary.join(' · ') }}
+                            </div>
+                        </div>
+
+                        <!-- Header & + In-Store Add -->
+                        <div class="flex items-center justify-between px-1">
+                            <div>
+                                <h2 class="font-bold text-sm text-slate-700">🛒 华超现场实采（已买 {{ sundayBoughtCount }}/{{ sundayActiveCount }}）</h2>
+                                <p class="text-[11px] text-slate-400">点食材勾选已买 · 缺货点「没买」· 看到鲜菜点「+ 加买」</p>
+                            </div>
+                            <button @click="openShopAddModal('sunday')"
+                                class="bg-teal-50 text-teal-700 border border-teal-200 px-3 py-1.5 rounded-xl text-xs font-bold active:scale-95 transition shrink-0">
+                                + 现场加买
+                            </button>
+                        </div>
+
+                        <!-- Grouped supermarket cards -->
+                        <div v-for="grp in sundayShopGroups" :key="grp.key" v-show="grp.items.length > 0"
+                            class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-2.5">
+                            <h3 class="text-xs font-bold text-teal-700">{{ grp.title }}</h3>
+                            <div class="space-y-2">
+                                <div v-for="it in grp.items" :key="it.name"
+                                    :class="['flex items-center justify-between gap-2 p-2.5 rounded-xl border transition',
+                                        it.status === 'bought'
+                                        ? 'bg-teal-50/70 border-teal-300'
+                                        : (it.status === 'skipped' ? 'bg-slate-50 border-slate-100 opacity-55' : 'bg-slate-50/70 border-slate-200/70')]">
+                                    <button type="button" @click="toggleShopItemBought(it, 'sunday')" class="flex items-center gap-2.5 flex-1 text-left min-w-0">
+                                        <span :class="['w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold shrink-0 transition',
+                                            it.status === 'bought' ? 'bg-teal-600 text-white' : 'border-2 border-slate-300 text-transparent']">✓</span>
+                                        <div class="min-w-0">
+                                            <p :class="['text-sm font-bold truncate', it.status === 'skipped' ? 'line-through text-slate-400' : 'text-slate-700']">{{ it.name }}</p>
+                                            <p class="text-[11px] text-slate-400 truncate">{{ it.status === 'skipped' ? '已跳过（缺货/不买）' : it.hint }}</p>
+                                        </div>
+                                    </button>
+                                    <button type="button" @click="toggleShopItemSkip(it, 'sunday')"
+                                        :class="['px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 active:scale-95 transition',
+                                            it.status === 'skipped' ? 'bg-teal-50 text-teal-600' : 'bg-rose-50 text-rose-500']">
+                                        {{ it.status === 'skipped' ? '恢复' : '没买' }}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <button @click="generateMenuFromBought" :disabled="aiGenerating || sundayBoughtCount === 0"
+                            class="w-full bg-teal-600 text-white py-4 rounded-2xl text-sm font-black shadow-lg shadow-teal-100 active:scale-95 transition disabled:opacity-50">
+                            <span v-if="aiGenerating">🧠 正在按实买食材精排 {{ aiElapsedSec }}s...</span>
+                            <span v-else>✨ 买完了！按实买 {{ sundayBoughtCount }} 样精排 {{ shopDraft.days }} 天详单</span>
+                        </button>
+                    </template>
+                </template>
+
+                <!-- STAGE 3: Post-shopping Prep Guide + 1-Tap Fridge Sync + Mid-week Top-up -->
+                <template v-else>
+                    <!-- Prep & storage guide -->
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-teal-200/70 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-sm font-bold text-teal-700">🏠 回家分装与保鲜指引</h3>
+                            <button @click="switchTab('menu')" class="text-xs font-bold text-teal-600">查看详单 ›</button>
+                        </div>
+                        <div class="space-y-1.5 text-xs text-slate-500 leading-relaxed">
+                            <p v-if="shopDraft.prepGuide?.fridgeFirst?.length">
+                                ❄️ <strong class="text-slate-700">冷藏先吃（Day 1–2）：</strong>{{ shopDraft.prepGuide.fridgeFirst.join('、') }}
+                            </p>
+                            <p v-if="shopDraft.prepGuide?.freezePortions?.length">
+                                🧊 <strong class="text-slate-700">分装冷冻（Day 3+）：</strong>{{ shopDraft.prepGuide.freezePortions.map(p => `${p.name}×${p.portions}份`).join('、') }}
+                            </p>
+                            <p v-if="shopDraft.prepGuide?.durableLater?.length">
+                                🛡️ <strong class="text-slate-700">后半周开封（Day 4–6）：</strong>{{ shopDraft.prepGuide.durableLater.join('、') }}
+                            </p>
+                            <p v-if="!shopDraft.prepGuide?.fridgeFirst?.length && !shopDraft.prepGuide?.freezePortions?.length && !shopDraft.prepGuide?.durableLater?.length" class="text-slate-400">
+                                完成第 ② 步「按实买精排详单」后，这里会自动生成回家冷藏与分装指引。
+                            </p>
+                        </div>
+                        <button v-if="shopDraft.prepGuide?.freezePortions?.length" @click="syncPrepMeatsToFridge" :disabled="shopDraft.syncedToFridge"
+                            :class="['w-full py-2.5 rounded-xl text-xs font-bold transition active:scale-95',
+                                shopDraft.syncedToFridge ? 'bg-emerald-50 text-emerald-600 border border-emerald-200' : 'bg-teal-50 text-teal-700 border border-teal-200']">
+                            {{ shopDraft.syncedToFridge ? '✅ 已将分装冷冻肉类同步写入冰箱库存' : '🧊 一键将分装冷冻肉类写入冰箱库存' }}
+                        </button>
+                    </div>
+
+                    <!-- Mid-week Local Supermarket Top-up -->
+                    <div v-if="shopDraft.midweekItems.length > 0 || shopDraft.days >= 5" class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <h3 class="text-sm font-bold text-emerald-700">🥬 周中本地超市补充清单</h3>
+                                <p class="text-[11px] text-slate-400 mt-0.5">周三/周四快买（已买 {{ midweekBoughtCount }}/{{ midweekActiveCount }}，不买肉）</p>
+                            </div>
+                            <button @click="openShopAddModal('midweek')"
+                                class="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-xl text-xs font-bold active:scale-95 transition shrink-0">
+                                + 加买
+                            </button>
+                        </div>
+
+                        <div v-if="shopDraft.midweekItems.length === 0" class="text-center text-xs text-emerald-700 bg-emerald-50/70 border border-emerald-100 rounded-xl py-3 px-3">
+                            ✅ 周日已买齐本周菜果，周中无需特意去超市补货（如需临时加买点右上角「+ 加买」）
+                        </div>
+                        <div v-else class="space-y-2">
+                            <div v-for="it in sortedMidweekItems" :key="it.name"
+                                :class="['flex items-center justify-between gap-2 p-2.5 rounded-xl border transition',
+                                    it.status === 'bought'
+                                    ? 'bg-emerald-50/70 border-emerald-300'
+                                    : (it.status === 'skipped' ? 'bg-slate-50 border-slate-100 opacity-55' : 'bg-slate-50/70 border-slate-200/70')]">
+                                <button type="button" @click="toggleShopItemBought(it, 'midweek')" class="flex items-center gap-2.5 flex-1 text-left min-w-0">
+                                    <span :class="['w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold shrink-0 transition',
+                                        it.status === 'bought' ? 'bg-emerald-600 text-white' : 'border-2 border-slate-300 text-transparent']">✓</span>
+                                    <div class="min-w-0">
+                                        <p :class="['text-sm font-bold truncate', it.status === 'skipped' ? 'line-through text-slate-400' : 'text-slate-700']">{{ it.name }}</p>
+                                        <p class="text-[11px] text-slate-400 truncate">{{ it.status === 'skipped' ? '已跳过（缺货/不买）' : it.hint }}</p>
+                                    </div>
+                                </button>
+                                <button type="button" @click="toggleShopItemSkip(it, 'midweek')"
+                                    :class="['px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 active:scale-95 transition',
+                                        it.status === 'skipped' ? 'bg-teal-50 text-teal-600' : 'bg-rose-50 text-rose-500']">
+                                    {{ it.status === 'skipped' ? '恢复' : '没买' }}
+                                </button>
+                            </div>
+                        </div>
+
+                        <button v-if="shopDraft.midweekItems.length > 0 && weeklyMenu.length >= 4" @click="replanMidweekFromBought" :disabled="aiGenerating || midweekBoughtCount === 0"
+                            class="w-full bg-emerald-600 text-white py-3 rounded-xl text-xs font-bold shadow-sm active:scale-95 transition disabled:opacity-50">
+                            <span v-if="aiGenerating">🧠 重排后半周中 {{ aiElapsedSec }}s...</span>
+                            <span v-else>🔄 周中买完有变动？按实买仅重排后半周（Day 4–{{ shopDraft.days }}）</span>
+                        </button>
+                    </div>
+
+                    <button @click="startNewShoppingCycle"
+                        class="w-full bg-white text-slate-500 border border-slate-200 py-3 rounded-2xl text-xs font-bold active:scale-95 transition">
+                        🆕 开启下一周新一轮采买
+                    </button>
+                </template>
             </section>
 
-            <section v-show="currentTab === 'record'" class="space-y-4">
+            <!-- ========== TAB 2: MENU (DUAL VIEW: DAY FOCUS <-> 7-DAY OVERVIEW) ========== -->
+            <section v-show="currentTab === 'menu'" class="space-y-4">
+                <div class="flex justify-between items-center mb-1 px-1 gap-2">
+                    <h2 class="font-bold text-lg text-slate-700">排期菜单</h2>
+                    <div class="flex items-center gap-2">
+                        <div v-if="weeklyMenu.length > 0" class="bg-slate-200/70 p-0.5 rounded-xl flex gap-0.5">
+                            <button @click="menuViewMode = 'day'"
+                                :class="['px-2.5 py-1 rounded-lg text-[11px] font-bold transition',
+                                    menuViewMode === 'day' ? 'bg-white text-teal-700 shadow-sm' : 'text-slate-500']">
+                                单日聚焦
+                            </button>
+                            <button @click="menuViewMode = 'all'"
+                                :class="['px-2.5 py-1 rounded-lg text-[11px] font-bold transition',
+                                    menuViewMode === 'all' ? 'bg-white text-teal-700 shadow-sm' : 'text-slate-500']">
+                                7天总览
+                            </button>
+                        </div>
+                        <button @click="switchTab('shop')" class="bg-teal-600 text-white px-3 py-1.5 rounded-full text-xs font-bold shadow-sm active:scale-95 transition">
+                            🛒 采买排餐
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Empty state -->
+                <div v-if="weeklyMenu.length === 0" class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 text-center space-y-3">
+                    <div class="text-3xl">📅</div>
+                    <p class="text-sm font-bold text-slate-700">还没有安排未来几天的辅食</p>
+                    <p class="text-xs text-slate-400 leading-relaxed">去「🛒 采买」先生成参考单、超市勾选实买食材，回家一键生成精准 7 天食谱！</p>
+                    <button @click="switchTab('shop')" class="bg-teal-600 text-white px-5 py-2.5 rounded-full text-xs font-bold shadow-sm active:scale-95 transition">
+                        🛒 去采买并生成本周菜单
+                    </button>
+                </div>
+
+                <!-- VIEW A: Single-Day Focus View -->
+                <template v-else-if="menuViewMode === 'day' && selectedMenuDay">
+                    <!-- Horizontal weekday strip -->
+                    <div class="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+                        <button v-for="day in weeklyMenu" :key="'pill-' + day.date" @click="selectedMenuDate = day.date"
+                            :class="['px-3.5 py-2 rounded-2xl text-xs font-bold shrink-0 border transition active:scale-95',
+                                selectedMenuDay.date === day.date
+                                ? 'bg-teal-600 text-white border-teal-600 shadow-sm'
+                                : 'bg-white text-slate-500 border-slate-100 shadow-sm']">
+                            <div class="flex items-center justify-center gap-1">
+                                <span>{{ getDayOfWeek(day.date) }}</span>
+                                <span v-if="day.date === todayDateStr" :class="['w-1.5 h-1.5 rounded-full', selectedMenuDay.date === day.date ? 'bg-amber-300' : 'bg-teal-500']"></span>
+                            </div>
+                            <div :class="['text-[10px] mt-0.5', selectedMenuDay.date === day.date ? 'text-teal-100' : 'text-slate-400']">{{ day.date.slice(5) }}</div>
+                        </button>
+                    </div>
+
+                    <!-- Tonight defrost reminder strip -->
+                    <div v-if="selectedDayDefrostText" class="bg-amber-50/90 border border-amber-200/70 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                        <span class="text-amber-800 font-bold truncate">🧊 {{ selectedDayDefrostText }}</span>
+                        <span v-if="selectedMenuDay.date === todayDateStr" class="text-[10px] bg-white text-teal-600 px-2 py-0.5 rounded-lg font-bold shrink-0">今天</span>
+                    </div>
+
+                    <!-- Focused single-day card -->
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
+                        <div class="flex justify-between items-center border-b border-slate-50 pb-2.5">
+                            <div class="flex items-center gap-2">
+                                <span class="font-black text-slate-800 text-sm">{{ selectedMenuDay.date }} {{ getDayOfWeek(selectedMenuDay.date) }}</span>
+                                <span v-if="selectedMenuDay.date === todayDateStr" class="text-[10px] bg-teal-50 text-teal-600 px-1.5 py-0.5 rounded-md font-bold">今天</span>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <button @click="swapLunchDinner(selectedMenuDay)"
+                                    class="text-[11px] font-bold bg-slate-100 text-slate-500 hover:text-teal-600 active:scale-95 transition px-2 py-0.5 rounded-lg">
+                                    午⇄晚
+                                </button>
+                                <button @click="openMenuEditModal(selectedMenuDay)"
+                                    class="text-[11px] font-bold bg-teal-50 text-teal-600 active:scale-95 transition px-2 py-0.5 rounded-lg">
+                                    编辑
+                                </button>
+                                <button @click="deleteMenuDay(selectedMenuDay)" title="删除当天排餐" class="text-slate-300 hover:text-red-400 px-1 text-base leading-none">&times;</button>
+                            </div>
+                        </div>
+
+                        <div class="space-y-2.5">
+                            <div v-for="m in [
+                                { key: 'breakfast', short: '🍳 早餐', box: 'bg-orange-50/80 border-orange-100', title: 'text-orange-600' },
+                                { key: 'lunch', short: '🍲 午餐', box: 'bg-blue-50/80 border-blue-100', title: 'text-blue-600' },
+                                { key: 'dinner', short: '🍚 晚餐', box: 'bg-indigo-50/80 border-indigo-100', title: 'text-indigo-600' },
+                                { key: 'fruit', short: '🍎 水果', box: 'bg-rose-50/80 border-rose-100', title: 'text-rose-600' }
+                            ]" :key="'focus-' + m.key"
+                                @click="getMealRecipe(selectedMenuDay.date, m.key) ? openRecipeModal(selectedMenuDay, m.key) : openMenuEditModal(selectedMenuDay)"
+                                :class="['p-3 rounded-2xl border cursor-pointer active:scale-[0.99] transition space-y-1', m.box]">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span :class="['text-xs font-black truncate', m.title]">
+                                        {{ m.short }}<span v-if="getMealRecipe(selectedMenuDay.date, m.key)?.dish"> · {{ getMealRecipe(selectedMenuDay.date, m.key).dish }}</span>
+                                    </span>
+                                    <span class="text-[10px] text-slate-400 font-bold shrink-0">{{ getMealRecipe(selectedMenuDay.date, m.key) ? '做法 ›' : '编辑 ›' }}</span>
+                                </div>
+                                <p class="text-xs text-slate-600 leading-relaxed">{{ formatMealDisplay(selectedMenuDay[m.key]) }}</p>
+                            </div>
+                        </div>
+
+                        <button @click="goRecordForDate(selectedMenuDay.date)"
+                            class="w-full bg-teal-600 text-white py-3 rounded-xl text-xs font-bold shadow-sm active:scale-95 transition">
+                            ✍️ 按这天菜单一键去「记一笔」
+                        </button>
+                    </div>
+                </template>
+
+                <!-- VIEW B: 7-Day Full Overview -->
+                <template v-else>
+                    <div v-for="day in weeklyMenu" :key="day.date" class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+                        <div class="flex justify-between items-center border-b border-slate-50 pb-2 mb-3">
+                            <div class="flex items-center gap-2">
+                                <span class="text-slate-400 text-sm font-medium">{{ day.date }}</span>
+                                <span v-if="day.date === todayDateStr" class="text-[10px] bg-teal-50 text-teal-600 px-1.5 py-0.5 rounded-md font-bold">今天</span>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-teal-600 font-bold text-sm mr-0.5">{{ getDayOfWeek(day.date) }}</span>
+                                <button @click="swapLunchDinner(day)" title="对调午餐和晚餐"
+                                    class="text-[11px] font-bold bg-slate-100 text-slate-500 hover:text-teal-600 active:scale-95 transition px-2 py-0.5 rounded-lg">
+                                    午⇄晚
+                                </button>
+                                <button @click="openMenuEditModal(day)" title="编辑当天排餐"
+                                    class="text-[11px] font-bold bg-teal-50 text-teal-600 active:scale-95 transition px-2 py-0.5 rounded-lg">
+                                    编辑
+                                </button>
+                                <button @click="deleteMenuDay(day)" title="删除当天排餐" class="text-slate-300 hover:text-red-400 transition-colors px-1 text-base leading-none">&times;</button>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3 text-sm">
+                            <div @click="openRecipeModal(day, 'breakfast')"
+                                :class="['bg-orange-50 p-2.5 rounded-xl border border-orange-100', getMealRecipe(day.date, 'breakfast') ? 'cursor-pointer active:scale-[0.98] transition' : '']">
+                                <div class="flex items-center justify-between mb-1">
+                                    <p class="text-[10px] text-orange-400 font-black">早</p>
+                                    <span v-if="getMealRecipe(day.date, 'breakfast')" class="text-[10px] text-orange-400 font-bold">做法 ›</span>
+                                </div>
+                                <p class="text-slate-700 leading-tight font-medium">{{ formatMealDisplay(day.breakfast) }}</p>
+                                <p v-if="getMealRecipe(day.date, 'breakfast')?.dish" class="text-[11px] text-orange-700/80 mt-1.5 pt-1.5 border-t border-orange-200/60 leading-snug">
+                                    👩‍🍳 {{ getMealRecipe(day.date, 'breakfast').dish }}
+                                </p>
+                            </div>
+                            <div @click="openRecipeModal(day, 'lunch')"
+                                :class="['bg-blue-50 p-2.5 rounded-xl border border-blue-100', getMealRecipe(day.date, 'lunch') ? 'cursor-pointer active:scale-[0.98] transition' : '']">
+                                <div class="flex items-center justify-between mb-1">
+                                    <p class="text-[10px] text-blue-400 font-black">午</p>
+                                    <span v-if="getMealRecipe(day.date, 'lunch')" class="text-[10px] text-blue-400 font-bold">做法 ›</span>
+                                </div>
+                                <p class="text-slate-700 leading-tight font-medium">{{ formatMealDisplay(day.lunch) }}</p>
+                                <p v-if="getMealRecipe(day.date, 'lunch')?.dish" class="text-[11px] text-blue-700/80 mt-1.5 pt-1.5 border-t border-blue-200/60 leading-snug">
+                                    👩‍🍳 {{ getMealRecipe(day.date, 'lunch').dish }}
+                                </p>
+                            </div>
+                            <div @click="openRecipeModal(day, 'dinner')"
+                                :class="['bg-indigo-50 p-2.5 rounded-xl border border-indigo-100', getMealRecipe(day.date, 'dinner') ? 'cursor-pointer active:scale-[0.98] transition' : '']">
+                                <div class="flex items-center justify-between mb-1">
+                                    <p class="text-[10px] text-indigo-400 font-black">晚</p>
+                                    <span v-if="getMealRecipe(day.date, 'dinner')" class="text-[10px] text-indigo-400 font-bold">做法 ›</span>
+                                </div>
+                                <p class="text-slate-700 leading-tight font-medium">{{ formatMealDisplay(day.dinner) }}</p>
+                                <p v-if="getMealRecipe(day.date, 'dinner')?.dish" class="text-[11px] text-indigo-700/80 mt-1.5 pt-1.5 border-t border-indigo-200/60 leading-snug">
+                                    👩‍🍳 {{ getMealRecipe(day.date, 'dinner').dish }}
+                                </p>
+                            </div>
+                            <div @click="openRecipeModal(day, 'fruit')"
+                                :class="['bg-rose-50 p-2.5 rounded-xl border border-rose-100', getMealRecipe(day.date, 'fruit') ? 'cursor-pointer active:scale-[0.98] transition' : '']">
+                                <div class="flex items-center justify-between mb-1">
+                                    <p class="text-[10px] text-rose-400 font-black">果</p>
+                                    <span v-if="getMealRecipe(day.date, 'fruit')" class="text-[10px] text-rose-400 font-bold">小贴士 ›</span>
+                                </div>
+                                <p class="text-slate-700 leading-tight font-medium">{{ formatMealDisplay(day.fruit) }}</p>
+                                <p v-if="getMealRecipe(day.date, 'fruit')?.dish" class="text-[11px] text-rose-700/80 mt-1.5 pt-1.5 border-t border-rose-200/60 leading-snug">
+                                    💡 {{ getMealRecipe(day.date, 'fruit').dish }}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+            </section>
+
+            <!-- ========== TAB 3: RECORD & TRENDS (MERGED) ========== -->
+            <section v-show="currentTab === 'record' && recordSubTab === 'check'" class="space-y-4">
+                <div class="bg-slate-200/70 p-1 rounded-2xl grid grid-cols-2 gap-1">
+                    <button @click="setRecordSubTab('check')"
+                        class="py-2 rounded-xl text-xs font-bold bg-white text-teal-700 shadow-sm transition">
+                        ✍️ 今日打卡
+                    </button>
+                    <button @click="setRecordSubTab('trend')"
+                        class="py-2 rounded-xl text-xs font-bold text-slate-500 transition">
+                        📊 趋势与历史
+                    </button>
+                </div>
+
                 <div class="bg-white rounded-3xl p-6 shadow-xl border border-slate-100 space-y-6">
                     <div class="text-center">
                         <p class="text-xs text-slate-400 font-bold tracking-widest mb-2 uppercase">记录日期</p>
@@ -491,7 +778,18 @@
                 </template>
             </section>
 
-            <section v-show="currentTab === 'history'" class="space-y-4">
+            <section v-show="currentTab === 'record' && recordSubTab === 'trend'" class="space-y-4">
+                <div class="bg-slate-200/70 p-1 rounded-2xl grid grid-cols-2 gap-1">
+                    <button @click="setRecordSubTab('check')"
+                        class="py-2 rounded-xl text-xs font-bold text-slate-500 transition">
+                        ✍️ 今日打卡
+                    </button>
+                    <button @click="setRecordSubTab('trend')"
+                        class="py-2 rounded-xl text-xs font-bold bg-white text-teal-700 shadow-sm transition">
+                        📊 趋势与历史
+                    </button>
+                </div>
+
                 <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
                     <div class="flex justify-between items-center mb-6">
                         <h2 class="font-black text-slate-700 tracking-tight">食材频率榜</h2>
@@ -880,6 +1178,36 @@
             </div>
         </div>
 
+        <!-- In-Store Quick Add Modal (Sunday & Mid-week) -->
+        <div v-if="shopAddModal.show" class="fixed inset-0 z-[100] bg-black/40 flex items-end justify-center" @click.self="shopAddModal.show = false">
+            <div class="bg-white rounded-t-3xl w-full max-w-md p-6 pb-8 max-h-[82vh] overflow-y-auto space-y-4">
+                <div class="flex items-center justify-between">
+                    <h3 class="font-bold text-base text-slate-800">
+                        {{ shopAddModal.target === 'midweek' ? '➕ 周中西超临时加买' : '➕ 周日华超临时加买' }}
+                    </h3>
+                    <button @click="shopAddModal.show = false" class="text-slate-400 text-lg leading-none p-1">&times;</button>
+                </div>
+                <p class="text-xs text-slate-400">看到货架上新鲜或打折的食材？轻点直接加入「已买清单」，AI 精排时会优先安排：</p>
+                <div v-for="cat in (shopAddModal.target === 'midweek' ? ['vegetables', 'fruits'] : ['meats', 'vegetables', 'fruits', 'staples'])" :key="'sadd-' + cat" class="space-y-2">
+                    <h4 class="text-xs font-bold text-teal-700 flex items-center gap-1">
+                        <span>{{ categoryIcons[cat] }}</span><span>{{ categoryNames[cat] }}</span>
+                    </h4>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button v-for="ing in ingredients[cat]" :key="ing.id" @click="addShopExtraItem(ing, cat)"
+                            :class="['px-3 py-1.5 rounded-xl text-xs font-medium border transition active:scale-95',
+                                isShopItemInList(ing.name, shopAddModal.target)
+                                ? 'bg-teal-500 text-white border-teal-500 font-bold'
+                                : 'bg-slate-50 text-slate-600 border-slate-200']">
+                            {{ isShopItemInList(ing.name, shopAddModal.target) ? '✓ ' : '+ ' }}{{ ing.name }}
+                        </button>
+                    </div>
+                </div>
+                <button @click="shopAddModal.show = false" class="w-full bg-slate-100 text-slate-700 py-3 rounded-xl text-sm font-bold active:scale-95 transition">
+                    完成
+                </button>
+            </div>
+        </div>
+
         <!-- Freezer Add modal -->
         <div v-if="freezerAddModal.show" class="fixed inset-0 z-[100] bg-black/40 flex items-end justify-center" @click.self="freezerAddModal.show = false">
             <div class="bg-white rounded-t-3xl w-full max-w-md p-6 pb-8 max-h-[80vh] overflow-y-auto space-y-4">
@@ -1051,15 +1379,17 @@
 
                 // --- Tabs ---
                 const tabs = [
-                    { id: 'menu', name: '排期表', icon: '📅' },
-                    { id: 'record', name: '记一笔', icon: '✍️' },
-                    { id: 'fridge', name: '冰箱', icon: '🧊' },
-                    { id: 'history', name: '趋势表', icon: '📊' }
+                    { id: 'shop', name: '采买', icon: '🛒' },
+                    { id: 'menu', name: '菜单', icon: '📅' },
+                    { id: 'record', name: '记录', icon: '✍️' },
+                    { id: 'fridge', name: '冰箱', icon: '🧊' }
                 ];
                 const currentTab = ref('menu');
                 const fridgeSubTab = ref('stock');
+                const recordSubTab = ref('check');
                 const currentTabName = computed(() => {
                     if (currentTab.value === 'fridge') return fridgeSubTab.value === 'db' ? '食材库' : '冰箱';
+                    if (currentTab.value === 'record') return recordSubTab.value === 'trend' ? '趋势与历史' : '记一笔';
                     return tabs.find(t => t.id === currentTab.value)?.name || '';
                 });
                 const setFridgeSubTab = async (sub) => {
@@ -1068,15 +1398,32 @@
                     if (sub === 'db') loadIngredients();
                     else await Promise.all([loadConfig(), loadMenus()]);
                 };
+                const setRecordSubTab = (sub) => {
+                    recordSubTab.value = sub;
+                    if (sub === 'trend') {
+                        loadHistory(); loadStats(); loadNeglectedIngredients(); loadTrendData();
+                    } else {
+                        loadRecordByDate();
+                    }
+                };
                 const switchTab = async (id) => {
                     if (currentTab.value === 'fridge' && freezerSaveTimer) await flushFreezerSave();
+                    if (currentTab.value === 'shop' && shopDraftSaveTimer) await flushShopDraftSave();
                     currentTab.value = id;
+                    if (id === 'shop') {
+                        await Promise.all([loadIngredients(), loadConfig(), loadMenus()]);
+                    }
                     if (id === 'fridge') {
                         fridgeSubTab.value = 'stock';
                         await Promise.all([loadIngredients(), loadConfig(), loadMenus()]);
                     }
-                    if (id === 'history') { loadHistory(); loadStats(); loadNeglectedIngredients(); loadTrendData(); }
-                    if (id === 'record') loadRecordByDate();
+                    if (id === 'record') {
+                        if (recordSubTab.value === 'trend') {
+                            loadHistory(); loadStats(); loadNeglectedIngredients(); loadTrendData();
+                        } else {
+                            loadRecordByDate();
+                        }
+                    }
                     if (id === 'menu') {
                         await loadMenus();
                         if (weeklyMenu.value.length > 0) await loadGrocery(currentGroceryDate.value);
@@ -1491,6 +1838,25 @@
                                 ? { ...map.freezer_stock.items } : {};
                             freezerLog.value = (map.freezer_stock.deductionLog && typeof map.freezer_stock.deductionLog === 'object')
                                 ? { ...map.freezer_stock.deductionLog } : {};
+                        }
+
+                        if (map.shopping_draft && typeof map.shopping_draft === 'object') {
+                            const d = map.shopping_draft;
+                            shopDraft.stage = [1, 2, 3].includes(Number(d.stage)) ? Number(d.stage) : 1;
+                            if (d.startDate && d.startDate >= todayDateStr) shopDraft.startDate = d.startDate;
+                            if (d.days) shopDraft.days = Math.max(1, Math.min(7, Number(d.days) || 7));
+                            shopDraft.seasonSummary = typeof d.seasonSummary === 'string' ? d.seasonSummary : '';
+                            shopDraft.roughPreview = Array.isArray(d.roughPreview) ? d.roughPreview : [];
+                            shopDraft.sundayItems = Array.isArray(d.sundayItems) ? d.sundayItems : [];
+                            shopDraft.midweekItems = Array.isArray(d.midweekItems) ? d.midweekItems : [];
+                            shopDraft.prepGuide = d.prepGuide && typeof d.prepGuide === 'object'
+                                ? {
+                                    fridgeFirst: Array.isArray(d.prepGuide.fridgeFirst) ? d.prepGuide.fridgeFirst : [],
+                                    freezePortions: Array.isArray(d.prepGuide.freezePortions) ? d.prepGuide.freezePortions : [],
+                                    durableLater: Array.isArray(d.prepGuide.durableLater) ? d.prepGuide.durableLater : []
+                                }
+                                : { fridgeFirst: [], freezePortions: [], durableLater: [] };
+                            shopDraft.syncedToFridge = Boolean(d.syncedToFridge);
                         }
                     });
                 };
@@ -1910,7 +2276,566 @@
                 const allIngredientsList = computed(() => Object.values(ingredients).flat());
                 const newIngredients = reactive({ vegetables: '', fruits: '', staples: '', meats: '' });
                 const todayDateStr = formatLocalDate();
+                const getNextMondayStr = () => {
+                    const now = new Date();
+                    const day = now.getDay();
+                    const offset = day === 0 ? 1 : (8 - day);
+                    return addLocalDays(formatLocalDate(now), offset);
+                };
                 const weeklyMenu = ref([]);
+                const menuViewMode = ref('day');
+                const selectedMenuDate = ref('');
+                const selectedMenuDay = computed(() => {
+                    if (!weeklyMenu.value.length) return null;
+                    if (selectedMenuDate.value) {
+                        const hit = weeklyMenu.value.find(d => d.date === selectedMenuDate.value);
+                        if (hit) return hit;
+                    }
+                    return weeklyMenu.value.find(d => d.date === todayDateStr) || weeklyMenu.value[0];
+                });
+                const selectedDayDefrostText = computed(() => {
+                    const curr = selectedMenuDay.value;
+                    if (!curr) return '';
+                    const nextDate = addLocalDays(curr.date, 1);
+                    const nextDay = weeklyMenu.value.find(d => d.date === nextDate);
+                    if (!nextDay) return '';
+                    const meats = new Set();
+                    ['lunch', 'dinner'].forEach(mt => {
+                        (nextDay[mt] || []).forEach(it => {
+                            if (it?.category === 'meats' && it.name && !it.name.includes('鸡蛋')) {
+                                meats.add(it.name);
+                            }
+                        });
+                    });
+                    if (meats.size === 0) return '';
+                    return `今晚准备明天解冻：${Array.from(meats).join('、')}`;
+                });
+                const goRecordForDate = async (dateStr) => {
+                    recordForm.date = dateStr;
+                    currentTab.value = 'record';
+                    recordSubTab.value = 'check';
+                    await loadRecordByDate();
+                    const hasAnySaved = mealTypes.some(mt => (recordForm[mt] || []).length > 0);
+                    if (!hasAnySaved) importFromMenu();
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                };
+
+                // ========== V2 Shopping-First 3-Stage Workbench ==========
+                const shopDraft = reactive({
+                    stage: 1,
+                    startDate: getNextMondayStr(),
+                    days: 7,
+                    seasonSummary: '',
+                    roughPreview: [],
+                    sundayItems: [],
+                    midweekItems: [],
+                    prepGuide: { fridgeFirst: [], freezePortions: [], durableLater: [] },
+                    syncedToFridge: false
+                });
+                const shopShowPreview = ref(true);
+                const shopShowStocked = ref(false);
+                const shopAddModal = reactive({ show: false, target: 'sunday' });
+                let shopDraftSaveTimer = null;
+
+                const flushShopDraftSave = async () => {
+                    clearTimeout(shopDraftSaveTimer);
+                    shopDraftSaveTimer = null;
+                    return await saveConfigKey('shopping_draft', {
+                        stage: shopDraft.stage,
+                        startDate: shopDraft.startDate,
+                        days: shopDraft.days,
+                        seasonSummary: shopDraft.seasonSummary,
+                        roughPreview: shopDraft.roughPreview,
+                        sundayItems: shopDraft.sundayItems,
+                        midweekItems: shopDraft.midweekItems,
+                        prepGuide: shopDraft.prepGuide,
+                        syncedToFridge: shopDraft.syncedToFridge
+                    }, '采买排餐三步草稿');
+                };
+                const scheduleShopDraftSave = () => {
+                    clearTimeout(shopDraftSaveTimer);
+                    shopDraftSaveTimer = setTimeout(flushShopDraftSave, 350);
+                };
+
+                const setShopStage = (n) => {
+                    shopDraft.stage = n;
+                    scheduleShopDraftSave();
+                };
+                const setShopNextMonday = () => {
+                    shopDraft.startDate = getNextMondayStr();
+                    shopDraft.days = 7;
+                };
+                const appendAiNoteTag = (tag) => {
+                    const curr = (aiNote.value || '').trim();
+                    if (curr.includes(tag)) return;
+                    aiNote.value = curr ? `${curr}，${tag}` : tag;
+                };
+
+                const freezerStockedSummary = computed(() => {
+                    return freezerList.value
+                        .filter(i => !i.isLow)
+                        .map(i => i.unlimited ? `${i.name}(∞常备)` : `${i.name}(${i.qty}份)`);
+                });
+
+                const sundayShopGroups = computed(() => {
+                    const defs = [
+                        { key: 'meats', title: '🥩 肉类（周日买齐）' },
+                        { key: 'cn_fresh', title: '🥬 华超鲜菜（Day 1–3 先吃）' },
+                        { key: 'cn_durable', title: '🛡️ 耐放菜（Day 4–6 开封）' },
+                        { key: 'fruits', title: '🍎 前半周水果' },
+                        { key: 'pantry_restock', title: '📦 冰箱告急补货' }
+                    ];
+                    return defs.map(d => ({
+                        ...d,
+                        items: shopDraft.sundayItems
+                            .filter(it => it.cat === d.key)
+                            .sort((a, b) => (a.status === 'skipped' ? 1 : 0) - (b.status === 'skipped' ? 1 : 0))
+                    }));
+                });
+                const sundayBoughtCount = computed(() => shopDraft.sundayItems.filter(i => i.status === 'bought').length);
+                const sundayActiveCount = computed(() => shopDraft.sundayItems.filter(i => i.status !== 'skipped').length);
+
+                const sortedMidweekItems = computed(() =>
+                    [...shopDraft.midweekItems].sort((a, b) => (a.status === 'skipped' ? 1 : 0) - (b.status === 'skipped' ? 1 : 0))
+                );
+                const midweekBoughtCount = computed(() => shopDraft.midweekItems.filter(i => i.status === 'bought').length);
+                const midweekActiveCount = computed(() => shopDraft.midweekItems.filter(i => i.status !== 'skipped').length);
+
+                const toggleShopItemBought = (it) => {
+                    it.status = it.status === 'bought' ? 'pending' : 'bought';
+                    scheduleShopDraftSave();
+                };
+                const toggleShopItemSkip = (it) => {
+                    if (it.status === 'skipped') {
+                        it.status = 'bought';
+                        showToast(`已恢复「${it.name}」为已买`, 'info');
+                    } else {
+                        it.status = 'skipped';
+                        showToast(`已跳过「${it.name}」（可随时恢复）`, 'info');
+                    }
+                    scheduleShopDraftSave();
+                };
+                const openShopAddModal = (target) => {
+                    if (allIngredientsList.value.length === 0) loadIngredients();
+                    shopAddModal.target = target;
+                    shopAddModal.show = true;
+                };
+                const isShopItemInList = (name, target) => {
+                    const list = target === 'midweek' ? shopDraft.midweekItems : shopDraft.sundayItems;
+                    return list.some(i => i.name === name && i.status !== 'skipped');
+                };
+                const addShopExtraItem = (ing, cat) => {
+                    const isMw = shopAddModal.target === 'midweek';
+                    const list = isMw ? shopDraft.midweekItems : shopDraft.sundayItems;
+                    const existing = list.find(i => i.name === ing.name);
+                    if (existing) {
+                        if (existing.status === 'skipped') {
+                            existing.status = 'bought';
+                            showToast(`已恢复并标为已买：${ing.name}`, 'success');
+                        } else {
+                            const idx = list.indexOf(existing);
+                            if (idx >= 0) list.splice(idx, 1);
+                            showToast(`已移除：${ing.name}`, 'info');
+                        }
+                    } else {
+                        let shopCat = cat;
+                        let hint = isMw ? '周中现场加买' : '现场加买';
+                        if (!isMw) {
+                            if (cat === 'meats') { shopCat = 'meats'; hint = '现场加买 · 按需冷藏/冷冻'; }
+                            else if (cat === 'fruits') { shopCat = 'fruits'; hint = '现场加买 · 前半周水果'; }
+                            else if (cat === 'staples' || ing.storage === 'frozen_pantry') { shopCat = 'pantry_restock'; hint = '现场加买 · 冷冻/常备'; }
+                            else if (ing.storage === 'durable') { shopCat = 'cn_durable'; hint = '现场加买 · 耐放留后半周'; }
+                            else { shopCat = 'cn_fresh'; hint = '现场加买 · 前半周先吃'; }
+                        }
+                        list.push({ id: ing.id, name: ing.name, cat: shopCat, hint, status: 'bought' });
+                        showToast(`✅ 现场加买「${ing.name}」并标为已买`, 'success');
+                    }
+                    scheduleShopDraftSave();
+                };
+
+                const persistAIPlanToMenus = async (aiPlan, startBase, expectedDays) => {
+                    const today = new Date();
+                    const missingNames = [];
+                    const resolve = (name) => {
+                        if (!name || typeof name !== 'string') return null;
+                        const trimmed = name.trim();
+                        if (!trimmed) return null;
+                        const found = allIngredientsList.value.find(ig => ig.name.trim() === trimmed)
+                            || allIngredientsList.value.find(ig => stripEmoji(ig.name) === stripEmoji(trimmed));
+                        if (!found) missingNames.push(trimmed);
+                        return found || null;
+                    };
+                    const resolveList = (val) => {
+                        if (!val) return [];
+                        const arr = Array.isArray(val)
+                            ? val
+                            : (typeof val === 'string' ? val.split(/[,，、]/).map(s => s.trim()).filter(Boolean) : []);
+                        return arr.map(resolve).filter(Boolean);
+                    };
+                    const eggIng = allIngredientsList.value.find(ig => {
+                        const plain = stripEmoji(ig.name);
+                        return plain === '鸡蛋' || plain.includes('鸡蛋');
+                    });
+                    const isEggAllergic = (babyProfile.allergies || []).some(a => a && ('鸡蛋'.includes(a) || (eggIng && eggIng.name.includes(a))));
+                    const makeMeal = (meal, isBreakfast = false) => {
+                        if (!meal) return [];
+                        const list = [resolve(meal.meats), ...resolveList(meal.vegetables), resolve(meal.staples)].filter(Boolean);
+                        if (isBreakfast && eggIng && !isEggAllergic && !list.some(i => i.id === eggIng.id)) {
+                            list.unshift(eggIng);
+                        }
+                        return list;
+                    };
+                    const extractRecipe = (meal) => {
+                        if (!meal || typeof meal !== 'object') return null;
+                        const dish = typeof meal.dish === 'string' ? meal.dish.trim() : '';
+                        const method = typeof meal.method === 'string'
+                            ? meal.method.trim()
+                            : (typeof meal.recipe === 'string' ? meal.recipe.trim() : '');
+                        return (dish || method) ? { dish, method } : null;
+                    };
+
+                    const newRecipes = {};
+                    const menuDays = aiPlan.slice(0, expectedDays).map((day, i) => {
+                        const dateStr = addLocalDays(startBase, i);
+                        const dayRec = {};
+                        ['breakfast', 'lunch', 'dinner'].forEach(mt => {
+                            const r = extractRecipe(day[mt]);
+                            if (r) dayRec[mt] = r;
+                        });
+                        const fruitTip = typeof day.fruit_tip === 'string' ? day.fruit_tip.trim() : '';
+                        if (fruitTip) dayRec.fruit = { dish: fruitTip, method: '' };
+                        if (Object.keys(dayRec).length > 0) newRecipes[dateStr] = dayRec;
+                        return {
+                            date: dateStr,
+                            breakfast: makeMeal(day.breakfast, true),
+                            lunch: makeMeal(day.lunch),
+                            dinner: makeMeal(day.dinner),
+                            fruit: [resolve(day.fruit)].filter(Boolean)
+                        };
+                    });
+
+                    await saveMenuDays(menuDays);
+
+                    const cutoffDate = formatLocalDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 14));
+                    const mergedRecipes = {};
+                    Object.entries(menuRecipes.value || {}).forEach(([dt, val]) => {
+                        if (dt >= cutoffDate && dt < startBase) mergedRecipes[dt] = val;
+                    });
+                    Object.entries(newRecipes).forEach(([dt, val]) => {
+                        mergedRecipes[dt] = val;
+                    });
+                    menuRecipes.value = mergedRecipes;
+                    await saveConfigKey('menu_recipes', mergedRecipes, 'AI 排餐推荐做法');
+                    return { missingNames, menuDays };
+                };
+
+                const extractFunctionError = async (data, error, fallbackMsg) => {
+                    if (data?.error) return data.error;
+                    if (error?.context && typeof error.context.json === 'function') {
+                        try {
+                            const body = await error.context.json();
+                            if (body?.error) return body.error;
+                            if (body?.message) return body.message;
+                        } catch {}
+                    }
+                    return error?.message || fallbackMsg;
+                };
+
+                const generateShoppingDraft = async () => {
+                    if (!db || aiGenerating.value) return;
+                    aiGenerating.value = true;
+                    aiElapsedSec.value = 0;
+                    clearInterval(aiElapsedTimer);
+                    aiElapsedTimer = setInterval(() => { aiElapsedSec.value++; }, 1000);
+                    await withSync(async () => {
+                        try {
+                            if (vegSaveTimer) await flushVegCountsSave();
+                            if (freezerSaveTimer) await flushFreezerSave();
+                            await loadIngredients();
+                            const cleanedNote = (aiNote.value || '').trim();
+                            await saveConfigKey('ai_extra_note', { note: cleanedNote }, 'AI 排餐备注');
+
+                            const { data, error } = await db.functions.invoke('smooth-action', {
+                                body: {
+                                    mode: 'shopping_draft',
+                                    days: shopDraft.days,
+                                    startDate: shopDraft.startDate,
+                                    vegCounts: {
+                                        breakfast: vegCounts.breakfast,
+                                        lunch: vegCounts.lunch,
+                                        dinner: vegCounts.dinner
+                                    },
+                                    extraNote: cleanedNote
+                                }
+                            });
+                            if (error || !Array.isArray(data?.sunday_items)) {
+                                const msg = await extractFunctionError(data, error, '生成参考单失败');
+                                showToast(msg, 'error');
+                                console.error('shopping_draft error:', msg, data, error);
+                                return;
+                            }
+                            shopDraft.seasonSummary = data.season_summary || '';
+                            shopDraft.roughPreview = Array.isArray(data.rough_preview) ? data.rough_preview : [];
+                            shopDraft.sundayItems = data.sunday_items.map(it => ({
+                                id: it.id,
+                                name: it.name,
+                                cat: it.cat || 'cn_fresh',
+                                hint: it.hint || '周日华超采买',
+                                status: 'pending'
+                            }));
+                            shopDraft.stage = 2;
+                            shopShowPreview.value = true;
+                            await flushShopDraftSave();
+                            showToast('✨ 已生成参考采买单与粗略菜单预览！', 'success');
+                        } catch (e) {
+                            console.error('generateShoppingDraft error:', e);
+                            showToast('生成失败: ' + (e.message || '网络异常'), 'error');
+                        } finally {
+                            clearInterval(aiElapsedTimer);
+                            aiElapsedTimer = null;
+                            aiGenerating.value = false;
+                        }
+                    });
+                };
+
+                const generateMenuFromBought = async () => {
+                    if (!db || aiGenerating.value) return;
+                    const boughtItems = shopDraft.sundayItems.filter(i => i.status === 'bought');
+                    if (boughtItems.length === 0) {
+                        showToast('请先勾选至少几样买到的食材', 'error');
+                        return;
+                    }
+                    aiGenerating.value = true;
+                    aiElapsedSec.value = 0;
+                    clearInterval(aiElapsedTimer);
+                    aiElapsedTimer = setInterval(() => { aiElapsedSec.value++; }, 1000);
+                    await withSync(async () => {
+                        try {
+                            if (vegSaveTimer) await flushVegCountsSave();
+                            if (freezerSaveTimer) await flushFreezerSave();
+                            await loadIngredients();
+
+                            const { data, error } = await db.functions.invoke('smooth-action', {
+                                body: {
+                                    mode: 'plan_from_bought',
+                                    days: shopDraft.days,
+                                    startDate: shopDraft.startDate,
+                                    vegCounts: {
+                                        breakfast: vegCounts.breakfast,
+                                        lunch: vegCounts.lunch,
+                                        dinner: vegCounts.dinner
+                                    },
+                                    extraNote: (aiNote.value || '').trim(),
+                                    bought_items: boughtItems.map(i => ({ name: i.name, cat: i.cat }))
+                                }
+                            });
+                            if (error || !Array.isArray(data?.plan) || data.plan.length === 0) {
+                                const msg = await extractFunctionError(data, error, '精排菜单失败');
+                                showToast(msg, 'error');
+                                console.error('plan_from_bought error:', msg, data, error);
+                                return;
+                            }
+
+                            await persistAIPlanToMenus(data.plan, shopDraft.startDate, shopDraft.days);
+
+                            // Use backend prep_guide & midweek_items, with automatic frontend derivation fallback
+                            const boughtSet = new Set(boughtItems.map(i => i.name));
+                            const ingByName = new Map(allIngredientsList.value.map(i => [i.name, i]));
+                            const planRange = weeklyMenu.value.filter(
+                                d => d.date >= shopDraft.startDate && d.date < addLocalDays(shopDraft.startDate, shopDraft.days)
+                            );
+
+                            let fridgeFirst = Array.isArray(data.prep_guide?.fridge_first) ? data.prep_guide.fridge_first : [];
+                            let freezePortions = Array.isArray(data.prep_guide?.freeze_portions) ? data.prep_guide.freeze_portions : [];
+                            let durableLater = Array.isArray(data.prep_guide?.durable_later) ? data.prep_guide.durable_later : [];
+
+                            if (!fridgeFirst.length && !freezePortions.length && !durableLater.length) {
+                                const ffSet = new Set();
+                                const dlSet = new Set();
+                                const fpMap = {};
+                                boughtItems.forEach(it => {
+                                    const meta = ingByName.get(it.name);
+                                    const st = meta?.storage || (it.cat === 'cn_durable' ? 'durable' : 'fresh');
+                                    if (it.cat === 'cn_durable' || st === 'durable') dlSet.add(it.name);
+                                    else if (it.cat !== 'meats' && st !== 'frozen_pantry') ffSet.add(it.name);
+                                });
+                                planRange.forEach((day, idx) => {
+                                    ['lunch', 'dinner'].forEach(mt => {
+                                        (day[mt] || []).forEach(it => {
+                                            if (it?.category === 'meats' && boughtSet.has(it.name)) {
+                                                if (idx <= 1) ffSet.add(it.name);
+                                                else fpMap[it.name] = (fpMap[it.name] || 0) + 1;
+                                            }
+                                        });
+                                    });
+                                });
+                                fridgeFirst = Array.from(ffSet);
+                                durableLater = Array.from(dlSet);
+                                freezePortions = Object.entries(fpMap).map(([name, portions]) => ({ name, portions }));
+                            }
+
+                            let midweekItems = Array.isArray(data.midweek_items)
+                                ? data.midweek_items.map(it => ({
+                                    id: it.id,
+                                    name: it.name,
+                                    cat: it.cat || 'vegetables',
+                                    hint: it.hint || '周中西超补货',
+                                    status: 'pending'
+                                }))
+                                : [];
+
+                            if (midweekItems.length === 0 && shopDraft.days >= 5) {
+                                const seenMw = new Set();
+                                planRange.slice(3).forEach((day, offset) => {
+                                    const dNum = offset + 4;
+                                    ['breakfast', 'lunch', 'dinner', 'fruit'].forEach(mt => {
+                                        (day[mt] || []).forEach(it => {
+                                            const meta = ingByName.get(it.name);
+                                            if (!meta || boughtSet.has(meta.name) || seenMw.has(meta.name)) return;
+                                            if (meta.category === 'vegetables' && meta.channel === 'local' && meta.storage !== 'frozen_pantry') {
+                                                seenMw.add(meta.name);
+                                                midweekItems.push({ id: meta.id, name: meta.name, cat: 'vegetables', hint: `Day ${dNum}+ · 周中西超鲜补`, status: 'pending' });
+                                            } else if (meta.category === 'fruits' && meta.channel === 'local') {
+                                                seenMw.add(meta.name);
+                                                midweekItems.push({ id: meta.id, name: meta.name, cat: 'fruits', hint: `Day ${dNum}+ · 后半周水果`, status: 'pending' });
+                                            }
+                                        });
+                                    });
+                                });
+                            }
+
+                            shopDraft.prepGuide = { fridgeFirst, freezePortions, durableLater };
+                            shopDraft.midweekItems = midweekItems;
+                            shopDraft.syncedToFridge = false;
+                            shopDraft.stage = 3;
+                            selectedMenuDate.value = shopDraft.startDate;
+                            await flushShopDraftSave();
+                            showToast(data.season_note ? `🎉 精排完成 · ${data.season_note}` : '🎉 已按实买食材生成完整详单！', 'success');
+                        } catch (e) {
+                            console.error('generateMenuFromBought error:', e);
+                            showToast('精排失败: ' + (e.message || '网络异常'), 'error');
+                        } finally {
+                            clearInterval(aiElapsedTimer);
+                            aiElapsedTimer = null;
+                            aiGenerating.value = false;
+                        }
+                    });
+                };
+
+                const syncPrepMeatsToFridge = async () => {
+                    const portionsList = shopDraft.prepGuide?.freezePortions || [];
+                    if (!portionsList.length || shopDraft.syncedToFridge) return;
+                    const today = formatLocalDate();
+                    const next = { ...freezerItems.value };
+                    const addedLabels = [];
+                    portionsList.forEach(p => {
+                        const count = Math.max(1, Number(p.portions) || 1);
+                        const existingKey = findFreezerKey(p.name);
+                        if (existingKey && next[existingKey]) {
+                            const curr = next[existingKey];
+                            if (curr.unlimited) {
+                                next[existingKey] = { ...curr, lowFlag: false, stockedAt: today };
+                            } else {
+                                next[existingKey] = { ...curr, qty: (Number(curr.qty) || 0) + count, stockedAt: today };
+                            }
+                            addedLabels.push(`${existingKey}+${count}`);
+                        } else {
+                            next[p.name] = {
+                                category: 'meats',
+                                unlimited: false,
+                                lowFlag: false,
+                                qty: count,
+                                threshold: 2,
+                                batchSize: Math.max(4, count),
+                                stockedAt: today
+                            };
+                            addedLabels.push(`${p.name}+${count}`);
+                        }
+                    });
+                    freezerItems.value = next;
+                    shopDraft.syncedToFridge = true;
+                    await Promise.all([flushFreezerSave(), flushShopDraftSave()]);
+                    showToast(`🧊 已入冰箱库存：${addedLabels.join('、')}`, 'success');
+                };
+
+                const replanMidweekFromBought = async () => {
+                    if (!db || aiGenerating.value) return;
+                    const boughtMw = shopDraft.midweekItems.filter(i => i.status === 'bought');
+                    if (boughtMw.length === 0) {
+                        showToast('请先勾选周中实际买到的菜或水果', 'error');
+                        return;
+                    }
+                    const remainingDays = Math.max(1, shopDraft.days - 3);
+                    const midweekStart = addLocalDays(shopDraft.startDate, 3);
+                    const fixedEarly = weeklyMenu.value
+                        .filter(d => d.date >= shopDraft.startDate && d.date < midweekStart)
+                        .map(d => `${d.date}: 早=${formatMealDisplay(d.breakfast)} | 午=${formatMealDisplay(d.lunch)} | 晚=${formatMealDisplay(d.dinner)} | 果=${formatMealDisplay(d.fruit)}`);
+
+                    const availMeats = Array.from(new Set([
+                        ...shopDraft.sundayItems.filter(i => i.status === 'bought' && i.cat === 'meats').map(i => i.name),
+                        ...freezerList.value.filter(f => f.category === 'meats' && !f.unlimited && f.qty > 0).map(f => f.name)
+                    ]));
+                    const durableVegs = shopDraft.sundayItems
+                        .filter(i => i.status === 'bought' && i.cat === 'cn_durable')
+                        .map(i => i.name);
+
+                    aiGenerating.value = true;
+                    aiElapsedSec.value = 0;
+                    clearInterval(aiElapsedTimer);
+                    aiElapsedTimer = setInterval(() => { aiElapsedSec.value++; }, 1000);
+                    await withSync(async () => {
+                        try {
+                            await loadIngredients();
+                            const { data, error } = await db.functions.invoke('smooth-action', {
+                                body: {
+                                    mode: 'replan_midweek',
+                                    startDate: midweekStart,
+                                    days: remainingDays,
+                                    vegCounts: {
+                                        breakfast: vegCounts.breakfast,
+                                        lunch: vegCounts.lunch,
+                                        dinner: vegCounts.dinner
+                                    },
+                                    extraNote: (aiNote.value || '').trim(),
+                                    bought_midweek_items: boughtMw.map(i => ({ name: i.name, cat: i.cat })),
+                                    available_meats: availMeats,
+                                    available_durable_veggies: durableVegs,
+                                    fixed_early_days: fixedEarly
+                                }
+                            });
+                            if (error || !Array.isArray(data?.plan) || data.plan.length === 0) {
+                                const msg = await extractFunctionError(data, error, '重排后半周失败');
+                                showToast(msg, 'error');
+                                console.error('replan_midweek error:', msg, data, error);
+                                return;
+                            }
+                            await persistAIPlanToMenus(data.plan, midweekStart, remainingDays);
+                            selectedMenuDate.value = midweekStart;
+                            showToast(`🔄 已按周中实买重排 Day 4–${shopDraft.days}（前半周保持不变）`, 'success');
+                        } catch (e) {
+                            console.error('replanMidweekFromBought error:', e);
+                            showToast('重排失败: ' + (e.message || '网络异常'), 'error');
+                        } finally {
+                            clearInterval(aiElapsedTimer);
+                            aiElapsedTimer = null;
+                            aiGenerating.value = false;
+                        }
+                    });
+                };
+
+                const startNewShoppingCycle = async () => {
+                    shopDraft.stage = 1;
+                    shopDraft.startDate = getNextMondayStr();
+                    shopDraft.days = 7;
+                    shopDraft.seasonSummary = '';
+                    shopDraft.roughPreview = [];
+                    shopDraft.sundayItems = [];
+                    shopDraft.midweekItems = [];
+                    shopDraft.prepGuide = { fridgeFirst: [], freezePortions: [], durableLater: [] };
+                    shopDraft.syncedToFridge = false;
+                    await flushShopDraftSave();
+                    showToast('🆕 已准备好开启新一轮采买', 'info');
+                };
                 const menuStartDate = ref(addLocalDays(todayDateStr, 1));
                 const menuDayCount = ref(7);
                 const aiGenerating = ref(false);
@@ -3415,6 +4340,7 @@
                 const editHistoryRecord = (record) => {
                     recordForm.date = record.date;
                     currentTab.value = 'record';
+                    recordSubTab.value = 'check';
                     loadRecordByDate();
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                 };
@@ -3533,7 +4459,12 @@
                 });
 
                 return {
-                    tabs, currentTab, currentTabName, switchTab, fridgeSubTab, setFridgeSubTab,
+                    tabs, currentTab, currentTabName, switchTab, fridgeSubTab, setFridgeSubTab, recordSubTab, setRecordSubTab,
+                    shopDraft, shopShowPreview, shopShowStocked, shopAddModal, setShopStage, setShopNextMonday, appendAiNoteTag,
+                    freezerStockedSummary, sundayShopGroups, sundayBoughtCount, sundayActiveCount, sortedMidweekItems, midweekBoughtCount, midweekActiveCount,
+                    toggleShopItemBought, toggleShopItemSkip, openShopAddModal, isShopItemInList, addShopExtraItem,
+                    generateShoppingDraft, generateMenuFromBought, syncPrepMeatsToFridge, replanMidweekFromBought, startNewShoppingCycle,
+                    menuViewMode, selectedMenuDate, selectedMenuDay, selectedDayDefrostText, goRecordForDate,
                     categoryNames, categoryIcons, syncStatus, toast,
                     ingredients, allIngredientsList, newIngredients, addIngredient, removeIngredient,
                     vegBasketFilter, vegBasketFilters, channelOptions, storageOptions, ingAttrModal,
