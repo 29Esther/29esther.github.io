@@ -83,15 +83,6 @@
   </url>
   
   <url>
-    <loc>https://esther.fun/books/index.html</loc>
-    
-    <lastmod>2026-12-15</lastmod>
-    
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  
-  <url>
     <loc>https://esther.fun/categories/index.html</loc>
     
     <lastmod>2026-12-15</lastmod>
@@ -110,7 +101,106 @@
   </url>
   
   <url>
-    <loc>https://esther.fun/algorithm/index.html</loc>
+    <loc>https://esther.fun/skills/sap01/</loc>
+    
+    <lastmod>2026-12-15</lastmod>
+    
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  
+  <url>
+    <loc>https://esther.fun/skills/texas-hold%E2%80%99em/</loc>
+    
+    <lastmod>2026-12-15</lastmod>
+    
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  
+  <url>
+    <loc>https://esther.fun/thinking/reflection-on-an-internal-interview/</loc>
+    
+    <lastmod>2026-12-15</lastmod>
+    
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  
+  <url>
+    <loc>https://esther.fun/tech/binary-search/</loc>
+    
+    <lastmod>2026-12-15</lastmod>
+    
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  
+  <url>
+    <loc>https://esther.fun/tech/bloomberg-coding-questions/</loc>
+    
+    <lastmod>2026-12-15</lastmod>
+    
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  
+  <url>
+    <loc>https://esther.fun/tech/build-bolg-in-github-and-connect-to-your-website/</loc>
+    
+    <lastmod>2026-12-15</lastmod>
+    
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  
+  <url>
+    <loc>https://esther.fun/tech/css-tips/</loc>
+    
+    <lastmod>2026-12-15</lastmod>
+    
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  
+  <url>
+    <loc>https://esther.fun/tech/dp/</loc>
+    
+    <lastmod>2026-12-15</lastmod>
+    
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  
+  <url>
+    <loc>https://esther.fun/tech/git-note/</loc>
+    
+    <lastmod>2026-12-15</lastmod>
+    
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  
+  <url>
+    <loc>https://esther.fun/tech/graph/</loc>
+    
+    <lastmod>2026-12-15</lastmod>
+    
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  
+  <url>
+    <loc>https://esther.fun/tech/head-first-design-pattern/</loc>
+    
+    <lastmod>2026-12-15</lastmod>
+    
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  
+  <url>
+    <loc>https://esther.fun/tech/heap/</loc>
     
     <lastmod>2026-12-15</lastmod>
     
@@ -227,15 +317,6 @@
   </url>
   
   <url>
-    <loc>https://esther.fun/thinking/reflection-on-an-internal-interview/</loc>
-    
-    <lastmod>2026-12-15</lastmod>
-    
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  
-  <url>
     <loc>https://esther.fun/about/index.html</loc>
     
     <lastmod>2026-12-15</lastmod>
@@ -245,7 +326,7 @@
   </url>
   
   <url>
-    <loc>https://esther.fun/skills/sap01/</loc>
+    <loc>https://esther.fun/algorithm/index.html</loc>
     
     <lastmod>2026-12-15</lastmod>
     
@@ -254,7 +335,7 @@
   </url>
   
   <url>
-    <loc>https://esther.fun/skills/texas-hold%E2%80%99em/</loc>
+    <loc>https://esther.fun/books/index.html</loc>
     
     <lastmod>2026-12-15</lastmod>
     
@@ -263,7 +344,7 @@
   </url>
   
   <url>
-    <loc>https://esther.fun/tech/binary-search/</loc>
+    <loc>https://esther.fun/hello-everyone/</loc>
     
     <lastmod>2026-12-15</lastmod>
     
@@ -272,169 +353,7 @@
   </url>
   
   <url>
-    <loc>https://esther.fun/tech/bloomberg-coding-questions/</loc>
-    
-    <lastmod>2026-12-15</lastmod>
-    
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  
-  <url>
-    <loc>https://esther.fun/tech/build-bolg-in-github-and-connect-to-your-website/</loc>
-    
-    <lastmod>2026-12-15</lastmod>
-    
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  
-  <url>
-    <loc>https://esther.fun/tech/css-tips/</loc>
-    
-    <lastmod>2026-12-15</lastmod>
-    
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  
-  <url>
-    <loc>https://esther.fun/tech/dp/</loc>
-    
-    <lastmod>2026-12-15</lastmod>
-    
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  
-  <url>
-    <loc>https://esther.fun/tech/git-note/</loc>
-    
-    <lastmod>2026-12-15</lastmod>
-    
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  
-  <url>
-    <loc>https://esther.fun/tech/graph/</loc>
-    
-    <lastmod>2026-12-15</lastmod>
-    
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  
-  <url>
-    <loc>https://esther.fun/tech/head-first-design-pattern/</loc>
-    
-    <lastmod>2026-12-15</lastmod>
-    
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  
-  <url>
-    <loc>https://esther.fun/tech/heap/</loc>
-    
-    <lastmod>2026-12-15</lastmod>
-    
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  
-  <url>
-    <loc>https://esther.fun/reading/journaling-and-notes-3/</loc>
-    
-    <lastmod>2026-12-15</lastmod>
-    
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  
-  <url>
-    <loc>https://esther.fun/reading/journaling-and-notes-4/</loc>
-    
-    <lastmod>2026-12-15</lastmod>
-    
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  
-  <url>
-    <loc>https://esther.fun/reading/my-life/</loc>
-    
-    <lastmod>2026-12-15</lastmod>
-    
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  
-  <url>
-    <loc>https://esther.fun/reading/nju-readings-part1/</loc>
-    
-    <lastmod>2026-12-15</lastmod>
-    
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  
-  <url>
-    <loc>https://esther.fun/reading/poor-charlies-almanack/</loc>
-    
-    <lastmod>2026-12-15</lastmod>
-    
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  
-  <url>
-    <loc>https://esther.fun/reading/ready-for-anything/</loc>
-    
-    <lastmod>2026-12-15</lastmod>
-    
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  
-  <url>
-    <loc>https://esther.fun/reading/the-complete-software-developers-career-guide/</loc>
-    
-    <lastmod>2026-12-15</lastmod>
-    
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  
-  <url>
-    <loc>https://esther.fun/reading/the-life-changing-magic-of-tidying-up/</loc>
-    
-    <lastmod>2026-12-15</lastmod>
-    
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  
-  <url>
-    <loc>https://esther.fun/reading/wo-bu-shi-jiao-ni-zha/</loc>
-    
-    <lastmod>2026-12-15</lastmod>
-    
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  
-  <url>
-    <loc>https://esther.fun/reading/xue-xiao-mei-jiao-dan-yi-ding-yao-dong-de-jin-qian-guan/</loc>
-    
-    <lastmod>2026-12-15</lastmod>
-    
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  
-  <url>
-    <loc>https://esther.fun/skills/pitch-building-blocks/</loc>
+    <loc>https://esther.fun/life/2015-life-target/</loc>
     
     <lastmod>2026-12-15</lastmod>
     
@@ -560,7 +479,7 @@
   </url>
   
   <url>
-    <loc>https://esther.fun/hello-everyone/</loc>
+    <loc>https://esther.fun/reading/journaling-and-notes-3/</loc>
     
     <lastmod>2026-12-15</lastmod>
     
@@ -569,7 +488,88 @@
   </url>
   
   <url>
-    <loc>https://esther.fun/life/2015-life-target/</loc>
+    <loc>https://esther.fun/reading/journaling-and-notes-4/</loc>
+    
+    <lastmod>2026-12-15</lastmod>
+    
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  
+  <url>
+    <loc>https://esther.fun/reading/my-life/</loc>
+    
+    <lastmod>2026-12-15</lastmod>
+    
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  
+  <url>
+    <loc>https://esther.fun/reading/nju-readings-part1/</loc>
+    
+    <lastmod>2026-12-15</lastmod>
+    
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  
+  <url>
+    <loc>https://esther.fun/reading/poor-charlies-almanack/</loc>
+    
+    <lastmod>2026-12-15</lastmod>
+    
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  
+  <url>
+    <loc>https://esther.fun/reading/ready-for-anything/</loc>
+    
+    <lastmod>2026-12-15</lastmod>
+    
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  
+  <url>
+    <loc>https://esther.fun/reading/the-complete-software-developers-career-guide/</loc>
+    
+    <lastmod>2026-12-15</lastmod>
+    
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  
+  <url>
+    <loc>https://esther.fun/reading/the-life-changing-magic-of-tidying-up/</loc>
+    
+    <lastmod>2026-12-15</lastmod>
+    
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  
+  <url>
+    <loc>https://esther.fun/reading/wo-bu-shi-jiao-ni-zha/</loc>
+    
+    <lastmod>2026-12-15</lastmod>
+    
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  
+  <url>
+    <loc>https://esther.fun/reading/xue-xiao-mei-jiao-dan-yi-ding-yao-dong-de-jin-qian-guan/</loc>
+    
+    <lastmod>2026-12-15</lastmod>
+    
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  
+  <url>
+    <loc>https://esther.fun/skills/pitch-building-blocks/</loc>
     
     <lastmod>2026-12-15</lastmod>
     
@@ -652,6 +652,13 @@
   </url>
   
   <url>
+    <loc>https://esther.fun/tags/Thinking/</loc>
+    <lastmod>2026-12-15</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.2</priority>
+  </url>
+  
+  <url>
     <loc>https://esther.fun/tags/Algorithms/</loc>
     <lastmod>2026-12-15</lastmod>
     <changefreq>weekly</changefreq>
@@ -695,13 +702,6 @@
   
   <url>
     <loc>https://esther.fun/tags/Meaningless/</loc>
-    <lastmod>2026-12-15</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.2</priority>
-  </url>
-  
-  <url>
-    <loc>https://esther.fun/tags/Thinking/</loc>
     <lastmod>2026-12-15</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.2</priority>
