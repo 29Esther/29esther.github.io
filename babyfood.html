@@ -365,6 +365,65 @@
                         </button>
                     </div>
 
+                    <!-- Weekly Ingredient Usage & Dish Breakdown -->
+                    <div v-if="weeklyMenu.length > 0" class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <h3 class="text-sm font-bold text-slate-700">📋 本周食材用量与菜品安排</h3>
+                                <p class="text-[11px] text-slate-400 mt-0.5">剩余 {{ weeklyMenu.length }} 天共 {{ weeklyUsageTotalCount }} 样食材 · 做饭留份一目了然，点菜名看做法</p>
+                            </div>
+                        </div>
+
+                        <!-- Category quick filter pills -->
+                        <div class="flex flex-wrap gap-1.5">
+                            <button v-for="f in weeklyUsageFilters" :key="f.key" type="button"
+                                @click="usageCatFilter = f.key"
+                                :class="['px-2.5 py-1 rounded-lg text-[11px] font-bold transition active:scale-95',
+                                    usageCatFilter === f.key
+                                    ? 'bg-teal-600 text-white shadow-sm'
+                                    : 'bg-slate-100 text-slate-500']">
+                                {{ f.label }}
+                            </button>
+                        </div>
+
+                        <!-- Grouped usage list -->
+                        <div class="space-y-3">
+                            <div v-for="grp in filteredWeeklyUsageGroups" :key="'wu-' + grp.key" class="space-y-2">
+                                <div class="flex items-center justify-between px-0.5">
+                                    <h4 class="text-xs font-bold text-teal-700 flex items-center gap-1">
+                                        <span>{{ grp.icon }}</span>
+                                        <span>{{ grp.title }}</span>
+                                    </h4>
+                                    <span class="text-[11px] text-slate-400">{{ grp.items.length }} 样</span>
+                                </div>
+                                <div class="space-y-2">
+                                    <div v-for="it in grp.items" :key="grp.key + '-' + it.name"
+                                        class="bg-slate-50/80 border border-slate-100 rounded-xl p-2.5 space-y-1.5">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <span class="text-sm font-bold text-slate-700 truncate">{{ it.name }}</span>
+                                            <span :class="['px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 border',
+                                                it.count === 1
+                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70'
+                                                : 'bg-amber-50 text-amber-700 border-amber-200/70']">
+                                                {{ it.count === 1 ? '仅1次 · 可全用' : `共 ${it.count} 次` }}
+                                            </span>
+                                        </div>
+                                        <div class="flex flex-wrap gap-1.5">
+                                            <button v-for="(u, ui) in it.usages" :key="ui" type="button"
+                                                @click="u.hasRecipe ? openRecipeModal(u.day, u.mealKey) : openMenuEditModal(u.day)"
+                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] bg-white border border-slate-200/80 text-slate-600 active:scale-95 transition hover:border-teal-300">
+                                                <span class="font-bold text-teal-700 shrink-0">{{ u.when }}</span>
+                                                <span v-if="u.dish" class="truncate max-w-[165px]">{{ u.dish }}</span>
+                                                <span v-else class="text-slate-400">查看</span>
+                                                <span class="text-slate-300 shrink-0">›</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
                     <button @click="startNewShoppingCycle"
                         class="w-full bg-white text-slate-500 border border-slate-200 py-3 rounded-2xl text-xs font-bold active:scale-95 transition">
                         🆕 开启下一周新一轮采买
@@ -994,12 +1053,20 @@
                 <!-- 4 Meals editor -->
                 <div class="space-y-3">
                     <div v-for="meal in mealConfig" :key="'medit-' + meal.key" class="bg-slate-50/80 rounded-2xl p-3 border border-slate-100 space-y-2">
-                        <div class="flex items-center justify-between">
+                        <div class="flex items-center justify-between gap-2">
                             <span class="text-xs font-black text-slate-600">{{ meal.icon }} {{ meal.label }}</span>
-                            <button type="button" @click="menuEditModal.openMeal = (menuEditModal.openMeal === meal.key ? null : meal.key)"
-                                class="text-[11px] font-bold text-teal-600 bg-teal-50 px-2 py-0.5 rounded-lg active:scale-95 transition">
-                                {{ menuEditModal.openMeal === meal.key ? '收起选择 ▲' : '+ 增减食材' }}
-                            </button>
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" @click="refreshSingleEditMealRecipe(meal.key)"
+                                    :disabled="menuEditModal.meals[meal.key].length === 0 || Boolean(menuEditModal.refreshingMeal) || menuEditModal.saving"
+                                    class="text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200/70 px-2 py-0.5 rounded-lg active:scale-95 transition disabled:opacity-40">
+                                    <span v-if="menuEditModal.refreshingMeal === meal.key">🧠 生成中...</span>
+                                    <span v-else>{{ meal.key === 'fruit' ? '✨ AI写贴士' : '✨ AI写做法' }}</span>
+                                </button>
+                                <button type="button" @click="menuEditModal.openMeal = (menuEditModal.openMeal === meal.key ? null : meal.key)"
+                                    class="text-[11px] font-bold text-teal-600 bg-teal-50 px-2 py-0.5 rounded-lg active:scale-95 transition">
+                                    {{ menuEditModal.openMeal === meal.key ? '收起选择 ▲' : '+ 增减食材' }}
+                                </button>
+                            </div>
                         </div>
 
                         <!-- Selected ingredient chips -->
@@ -1012,10 +1079,20 @@
                             <span v-if="!menuEditModal.meals[meal.key].length" class="text-slate-300 text-xs py-0.5">暂无食材，点右侧「+ 增减食材」添加</span>
                         </div>
 
-                        <!-- Optional dish name edit -->
-                        <input v-model="menuEditModal.dishes[meal.key]" type="text"
-                            :placeholder="meal.key === 'fruit' ? '水果小贴士（可选）' : '菜名/做法简述（可选）'"
-                            class="w-full bg-white border border-slate-200/80 rounded-xl px-2.5 py-1.5 text-xs text-slate-600 focus:outline-none focus:ring-1 focus:ring-teal-500">
+                        <!-- Manual dish / method / fruit tip edit -->
+                        <div v-if="meal.key === 'fruit'">
+                            <input v-model="menuEditModal.dishes.fruit" type="text"
+                                placeholder="💡 水果切配小贴士（可手动修改，如：去皮切小丁防呛噎）"
+                                class="w-full bg-white border border-slate-200/80 rounded-xl px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-teal-500">
+                        </div>
+                        <div v-else class="space-y-1.5">
+                            <input v-model="menuEditModal.dishes[meal.key]" type="text"
+                                placeholder="👩‍🍳 菜名（可手动修改，如：番茄牛肉软烂面）"
+                                class="w-full bg-white border border-slate-200/80 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-700 focus:outline-none focus:ring-1 focus:ring-teal-500">
+                            <textarea v-model="menuEditModal.methods[meal.key]" rows="2"
+                                placeholder="📝 具体做法步骤（可手动修改，点开菜单卡片时显示）"
+                                class="w-full bg-white border border-slate-200/80 rounded-xl px-2.5 py-1.5 text-xs text-slate-600 leading-relaxed focus:outline-none focus:ring-1 focus:ring-teal-500 resize-none"></textarea>
+                        </div>
 
                         <!-- Expandable ingredient picker -->
                         <div v-show="menuEditModal.openMeal === meal.key" class="space-y-1.5 pt-1 border-t border-slate-200/60">
@@ -1717,6 +1794,83 @@
                             items: sortEntries(midweekLocal)
                         }
                     ];
+                });
+
+                // Stage 3: Weekly ingredient usage & dish breakdown (live from weeklyMenu)
+                const usageCatFilter = ref('all');
+                const weeklyUsageGroups = computed(() => {
+                    const mealShort = { breakfast: '早', lunch: '午', dinner: '晚', fruit: '果' };
+                    const ingById = new Map(allIngredientsList.value.map(i => [i.id, i]));
+                    const ingByName = new Map(allIngredientsList.value.map(i => [i.name, i]));
+                    const byCat = { vegetables: {}, meats: {}, fruits: {}, staples: {} };
+
+                    (weeklyMenu.value || []).forEach(day => {
+                        mealTypes.forEach((mt, mealIdx) => {
+                            const rec = getMealRecipe(day.date, mt);
+                            const seenInMeal = new Set();
+                            (day[mt] || []).forEach(rawItem => {
+                                const ingId = typeof rawItem === 'object' ? (rawItem.ingredient_id || rawItem.id) : null;
+                                const name = typeof rawItem === 'object' ? rawItem.name : String(rawItem || '');
+                                if (!name || seenInMeal.has(name)) return;
+                                seenInMeal.add(name);
+                                const meta = (ingId && ingById.get(ingId)) || ingByName.get(name);
+                                const cat = (typeof rawItem === 'object' && rawItem.category)
+                                    || meta?.category
+                                    || (mt === 'fruit' ? 'fruits' : 'vegetables');
+                                if (!byCat[cat]) return;
+                                if (!byCat[cat][name]) {
+                                    byCat[cat][name] = {
+                                        name,
+                                        category: cat,
+                                        firstDate: day.date,
+                                        firstMealIdx: mealIdx,
+                                        usages: []
+                                    };
+                                }
+                                byCat[cat][name].usages.push({
+                                    day,
+                                    mealKey: mt,
+                                    when: `${getDayOfWeek(day.date)}${mealShort[mt]}`,
+                                    dish: rec?.dish || '',
+                                    hasRecipe: Boolean(rec)
+                                });
+                            });
+                        });
+                    });
+
+                    const groupDefs = [
+                        { key: 'vegetables', icon: '🥬', title: '蔬菜类' },
+                        { key: 'meats', icon: '🥩', title: '肉蛋海鲜' },
+                        { key: 'fruits', icon: '🍎', title: '水果类' },
+                        { key: 'staples', icon: '🍚', title: '主食类' }
+                    ];
+
+                    return groupDefs.map(def => {
+                        const items = Object.values(byCat[def.key] || {})
+                            .map(it => ({ ...it, count: it.usages.length }))
+                            .sort((a, b) =>
+                                a.firstDate.localeCompare(b.firstDate)
+                                || a.firstMealIdx - b.firstMealIdx
+                                || b.count - a.count
+                                || a.name.localeCompare(b.name, 'zh-CN')
+                            );
+                        return { ...def, items };
+                    }).filter(g => g.items.length > 0);
+                });
+
+                const weeklyUsageTotalCount = computed(() =>
+                    weeklyUsageGroups.value.reduce((sum, g) => sum + g.items.length, 0)
+                );
+
+                const weeklyUsageFilters = computed(() => [
+                    { key: 'all', label: `全部 ${weeklyUsageTotalCount.value}` },
+                    ...weeklyUsageGroups.value.map(g => ({ key: g.key, label: `${g.icon}${g.title.replace('类', '')} ${g.items.length}` }))
+                ]);
+
+                const filteredWeeklyUsageGroups = computed(() => {
+                    if (usageCatFilter.value === 'all') return weeklyUsageGroups.value;
+                    const matched = weeklyUsageGroups.value.filter(g => g.key === usageCatFilter.value);
+                    return matched.length > 0 ? matched : weeklyUsageGroups.value;
                 });
 
                 const setNextMondayStart = () => {
@@ -3449,6 +3603,7 @@
                 const menuEditModal = reactive({
                     show: false,
                     saving: false,
+                    refreshingMeal: '',
                     autoRefreshRecipes: true,
                     id: null,
                     date: '',
@@ -3458,7 +3613,8 @@
                     dishes: { breakfast: '', lunch: '', dinner: '', fruit: '' },
                     methods: { breakfast: '', lunch: '', dinner: '', fruit: '' },
                     origSigs: { breakfast: '', lunch: '', dinner: '', fruit: '' },
-                    origDishes: { breakfast: '', lunch: '', dinner: '', fruit: '' }
+                    origDishes: { breakfast: '', lunch: '', dinner: '', fruit: '' },
+                    origMethods: { breakfast: '', lunch: '', dinner: '', fruit: '' }
                 });
 
                 const mealIngredientSig = (list) => (list || [])
@@ -3513,6 +3669,7 @@
                     menuEditModal.id = day.id;
                     menuEditModal.date = day.date;
                     menuEditModal.saving = false;
+                    menuEditModal.refreshingMeal = '';
                     menuEditModal.openMeal = null;
                     menuEditModal.swapTargetDate = '';
                     mealTypes.forEach(mt => {
@@ -3526,8 +3683,46 @@
                         menuEditModal.methods[mt] = rec?.method || '';
                         menuEditModal.origSigs[mt] = mealIngredientSig(mapped);
                         menuEditModal.origDishes[mt] = rec?.dish || '';
+                        menuEditModal.origMethods[mt] = rec?.method || '';
                     });
                     menuEditModal.show = true;
+                };
+
+                const refreshSingleEditMealRecipe = async (mealKey) => {
+                    if (!db || !menuEditModal.date || menuEditModal.refreshingMeal) return;
+                    const list = menuEditModal.meals[mealKey] || [];
+                    if (list.length === 0) {
+                        showToast('请先为这一餐选择食材', 'info');
+                        return;
+                    }
+                    menuEditModal.refreshingMeal = mealKey;
+                    try {
+                        const { data, error } = await db.functions.invoke('smooth-action', {
+                            body: {
+                                mode: 'recipes_only',
+                                meals: [{
+                                    date: menuEditModal.date,
+                                    meal_type: mealKey,
+                                    ingredients: list.map(i => i.name)
+                                }]
+                            }
+                        });
+                        const hit = Array.isArray(data?.recipes)
+                            ? data.recipes.find(r => r.meal_type === mealKey) || data.recipes[0]
+                            : null;
+                        if (error || !hit) {
+                            const msg = await extractFunctionError(data, error, 'AI 生成做法失败');
+                            showToast(msg, 'error');
+                            return;
+                        }
+                        menuEditModal.dishes[mealKey] = hit.dish || '';
+                        menuEditModal.methods[mealKey] = mealKey === 'fruit' ? '' : (hit.method || '');
+                        showToast(mealKey === 'fruit' ? '✨ 已生成水果小贴士，可继续修改' : '✨ 已生成菜名与做法，可继续修改', 'success');
+                    } catch (e) {
+                        showToast('AI 生成失败: ' + (e.message || '网络异常'), 'error');
+                    } finally {
+                        menuEditModal.refreshingMeal = '';
+                    }
                 };
 
                 const editDayFromRecipeModal = () => {
@@ -3537,7 +3732,7 @@
                 };
 
                 const swapMenuEditLunchDinner = () => {
-                    ['meals', 'dishes', 'methods', 'origSigs', 'origDishes'].forEach(field => {
+                    ['meals', 'dishes', 'methods', 'origSigs', 'origDishes', 'origMethods'].forEach(field => {
                         const tmp = menuEditModal[field].lunch;
                         menuEditModal[field].lunch = menuEditModal[field].dinner;
                         menuEditModal[field].dinner = tmp;
@@ -3645,7 +3840,8 @@
                                 const nextSig = mealIngredientSig(uniqueMealIngs);
                                 const ingChanged = nextSig !== menuEditModal.origSigs[mt];
                                 const dishManuallyEdited = (menuEditModal.dishes[mt] || '').trim() !== (menuEditModal.origDishes[mt] || '').trim();
-                                if (ingChanged && uniqueMealIngs.length > 0 && !dishManuallyEdited) {
+                                const methodManuallyEdited = mt !== 'fruit' && (menuEditModal.methods[mt] || '').trim() !== (menuEditModal.origMethods[mt] || '').trim();
+                                if (ingChanged && uniqueMealIngs.length > 0 && !dishManuallyEdited && !methodManuallyEdited) {
                                     changedMealsForAI.push({
                                         date: menuEditModal.date,
                                         meal_type: mt,
@@ -4472,8 +4668,9 @@
                     mainMeals, vegCounts, updateVegCount,
                     babyProfile, babyAgeLabel, aiNote, noteModal, quickNoteTags, openNoteModal, appendQuickNote, saveNoteModal, setNextMondayStart,
                     getMealRecipe, recipeModal, openRecipeModal, getGroceryUsage, getCategoryCheckedCount, getSortedGroceryItems, groceryWaveGroups,
+                    usageCatFilter, weeklyUsageGroups, weeklyUsageTotalCount, weeklyUsageFilters, filteredWeeklyUsageGroups,
                     todayDateStr, weeklyMenu, menuStartDate, generateMenuAI, deleteMenuDay, swapLunchDinner,
-                    menuEditModal, menuSwapDayOptions, openMenuEditModal, editDayFromRecipeModal, swapMenuEditLunchDinner, toggleMenuEditIngredient, confirmSwapMenuDays, saveMenuEditModal,
+                    menuEditModal, menuSwapDayOptions, openMenuEditModal, refreshSingleEditMealRecipe, editDayFromRecipeModal, swapMenuEditLunchDinner, toggleMenuEditIngredient, confirmSwapMenuDays, saveMenuEditModal,
                     aiGenerating, aiElapsedSec, getDayOfWeek, formatMealDisplay, menuDayCount, loadMenus,
                     currentGroceryDate, shoppingList, toggleGroceryCheck, triggerGroceryReplace,
                     replaceModal, confirmGroceryReplace,
