@@ -720,7 +720,7 @@
                 <div class="bg-slate-200/70 p-1 rounded-2xl grid grid-cols-2 gap-1">
                     <button @click="setRecordSubTab('check')"
                         class="py-2 rounded-xl text-xs font-bold bg-white text-teal-700 shadow-sm transition">
-                        ✍️ 今日打卡
+                        ✍️ 每日打卡
                     </button>
                     <button @click="setRecordSubTab('trend')"
                         class="py-2 rounded-xl text-xs font-bold text-slate-500 transition">
@@ -735,7 +735,7 @@
                     </div>
 
                     <button @click="importFromMenu" class="w-full bg-orange-50 text-orange-600 py-3 rounded-2xl font-bold text-sm border border-orange-100 active:scale-95 transition">
-                        📥 导入当日排餐计划
+                        📥 导入{{ recordForm.date === todayDateStr ? '今日' : recordForm.date.slice(5).replace('-', '/') + ' ' }}排餐计划
                     </button>
 
                     <div class="space-y-6">
@@ -811,7 +811,7 @@
                             <input type="checkbox" v-model="autoDeductFreezer" class="w-4 h-4 rounded text-teal-600 border-slate-300 focus:ring-teal-500">
                         </label>
                         <button @click="saveRecord" class="w-full bg-teal-600 text-white py-4 rounded-2xl font-black shadow-lg shadow-teal-100 active:scale-95 transition flex justify-center items-center">
-                            <span class="mr-2">💾</span> 保存今日全天记录
+                            <span class="mr-2">💾</span> 保存{{ recordForm.date === todayDateStr ? '今日' : recordForm.date.slice(5).replace('-', '/') + ' ' }}全天记录
                         </button>
                     </div>
                 </div>
@@ -1037,7 +1037,7 @@
                 <div class="bg-slate-200/70 p-1 rounded-2xl grid grid-cols-2 gap-1">
                     <button @click="setRecordSubTab('check')"
                         class="py-2 rounded-xl text-xs font-bold text-slate-500 transition">
-                        ✍️ 今日打卡
+                        ✍️ 每日打卡
                     </button>
                     <button @click="setRecordSubTab('trend')"
                         class="py-2 rounded-xl text-xs font-bold bg-white text-teal-700 shadow-sm transition">
@@ -1309,20 +1309,12 @@
                     </div>
                 </div>
 
-                <label class="flex items-center justify-between px-1 text-xs text-slate-500 cursor-pointer select-none">
-                    <span class="flex items-center gap-1.5">
-                        <span>✨</span>
-                        <span>食材变动后自动用 AI 更新做法 / 贴士</span>
-                    </span>
-                    <input type="checkbox" v-model="menuEditModal.autoRefreshRecipes" class="w-4 h-4 rounded text-teal-600 border-slate-300 focus:ring-teal-500">
-                </label>
-
                 <div class="flex gap-2 pt-1">
                     <button @click="menuEditModal.show = false" :disabled="menuEditModal.saving" class="px-5 py-3 rounded-xl bg-slate-100 text-slate-600 text-sm font-bold active:scale-95 transition disabled:opacity-50">
                         取消
                     </button>
                     <button @click="saveMenuEditModal" :disabled="menuEditModal.saving" class="flex-1 bg-teal-600 text-white py-3 rounded-xl text-sm font-bold shadow-md active:scale-95 transition disabled:opacity-50">
-                        <span v-if="menuEditModal.saving">🧠 更新做法中...</span>
+                        <span v-if="menuEditModal.saving">保存中...</span>
                         <span v-else>💾 保存排餐修改</span>
                     </button>
                 </div>
@@ -4423,60 +4415,14 @@
                     show: false,
                     saving: false,
                     refreshingMeal: '',
-                    autoRefreshRecipes: true,
                     id: null,
                     date: '',
                     openMeal: null,
                     swapTargetDate: '',
                     meals: { breakfast: [], lunch: [], dinner: [], fruit: [] },
                     dishes: { breakfast: '', lunch: '', dinner: '', fruit: '' },
-                    methods: { breakfast: '', lunch: '', dinner: '', fruit: '' },
-                    origSigs: { breakfast: '', lunch: '', dinner: '', fruit: '' },
-                    origDishes: { breakfast: '', lunch: '', dinner: '', fruit: '' },
-                    origMethods: { breakfast: '', lunch: '', dinner: '', fruit: '' }
+                    methods: { breakfast: '', lunch: '', dinner: '', fruit: '' }
                 });
-
-                const mealIngredientSig = (list) => (list || [])
-                    .map(i => i.id || i.ingredient_id)
-                    .filter(Boolean)
-                    .sort((a, b) => a - b)
-                    .join(',');
-
-                const refreshRecipesWithAI = async (mealsToRefresh) => {
-                    if (!db || !Array.isArray(mealsToRefresh) || mealsToRefresh.length === 0) return { ok: false, count: 0 };
-                    try {
-                        const { data, error } = await db.functions.invoke('smooth-action', {
-                            body: {
-                                mode: 'recipes_only',
-                                meals: mealsToRefresh
-                            }
-                        });
-                        if (error || !Array.isArray(data?.recipes) || data.recipes.length === 0) {
-                            console.warn('refreshRecipesWithAI fallback:', error, data);
-                            return { ok: false, count: 0 };
-                        }
-                        const nextAll = { ...(menuRecipes.value || {}) };
-                        let count = 0;
-                        data.recipes.forEach(r => {
-                            if (!r?.date || !r?.meal_type) return;
-                            const dayObj = { ...(nextAll[r.date] || {}) };
-                            dayObj[r.meal_type] = {
-                                dish: r.dish || '',
-                                method: r.meal_type === 'fruit' ? '' : (r.method || '')
-                            };
-                            nextAll[r.date] = dayObj;
-                            count++;
-                        });
-                        if (count > 0) {
-                            menuRecipes.value = nextAll;
-                            await saveConfigKey('menu_recipes', nextAll, 'AI 排餐推荐做法');
-                        }
-                        return { ok: count > 0, count };
-                    } catch (e) {
-                        console.warn('refreshRecipesWithAI error:', e);
-                        return { ok: false, count: 0 };
-                    }
-                };
 
                 const menuSwapDayOptions = computed(() =>
                     weeklyMenu.value.filter(d => d.date !== menuEditModal.date)
@@ -4500,9 +4446,6 @@
                         const rec = getMealRecipe(day.date, mt);
                         menuEditModal.dishes[mt] = rec?.dish || '';
                         menuEditModal.methods[mt] = rec?.method || '';
-                        menuEditModal.origSigs[mt] = mealIngredientSig(mapped);
-                        menuEditModal.origDishes[mt] = rec?.dish || '';
-                        menuEditModal.origMethods[mt] = rec?.method || '';
                     });
                     menuEditModal.show = true;
                 };
@@ -4551,7 +4494,7 @@
                 };
 
                 const swapMenuEditLunchDinner = () => {
-                    ['meals', 'dishes', 'methods', 'origSigs', 'origDishes', 'origMethods'].forEach(field => {
+                    ['meals', 'dishes', 'methods'].forEach(field => {
                         const tmp = menuEditModal[field].lunch;
                         menuEditModal[field].lunch = menuEditModal[field].dinner;
                         menuEditModal[field].dinner = tmp;
@@ -4640,14 +4583,11 @@
                             }));
 
                             const nextRows = [];
-                            const changedMealsForAI = [];
                             mealTypes.forEach(mt => {
                                 const seenIds = new Set();
-                                const uniqueMealIngs = [];
                                 (menuEditModal.meals[mt] || []).forEach(ing => {
                                     if (ing?.id && !seenIds.has(ing.id)) {
                                         seenIds.add(ing.id);
-                                        uniqueMealIngs.push(ing);
                                         nextRows.push({
                                             menu_id: menuEditModal.id,
                                             meal_type: mt,
@@ -4655,17 +4595,6 @@
                                         });
                                     }
                                 });
-                                const nextSig = mealIngredientSig(uniqueMealIngs);
-                                const ingChanged = nextSig !== menuEditModal.origSigs[mt];
-                                const dishManuallyEdited = (menuEditModal.dishes[mt] || '').trim() !== (menuEditModal.origDishes[mt] || '').trim();
-                                const methodManuallyEdited = mt !== 'fruit' && (menuEditModal.methods[mt] || '').trim() !== (menuEditModal.origMethods[mt] || '').trim();
-                                if (ingChanged && uniqueMealIngs.length > 0 && !dishManuallyEdited && !methodManuallyEdited) {
-                                    changedMealsForAI.push({
-                                        date: menuEditModal.date,
-                                        meal_type: mt,
-                                        ingredients: uniqueMealIngs.map(i => i.name)
-                                    });
-                                }
                             });
 
                             const { error: delErr } = await db
@@ -4700,15 +4629,8 @@
                             await saveConfigKey('menu_recipes', nextAll, 'AI 排餐推荐做法');
 
                             await loadMenus();
-
-                            let aiMsg = '';
-                            if (menuEditModal.autoRefreshRecipes && changedMealsForAI.length > 0) {
-                                const aiRes = await refreshRecipesWithAI(changedMealsForAI);
-                                aiMsg = aiRes.ok ? '，已用 AI 更新做法 ✨' : '（AI 做法更新未生效，请部署新版云函数）';
-                            }
-
                             menuEditModal.show = false;
-                            showToast(`已保存 ${menuEditModal.date.slice(5)} 排餐${aiMsg}`, 'success');
+                            showToast(`已保存 ${menuEditModal.date.slice(5)} 排餐`, 'success');
                         } finally {
                             menuEditModal.saving = false;
                         }
@@ -4924,7 +4846,8 @@
                             prevDaySnapshot
                         );
                         const suffix = freezerDelta.length ? `（冰箱：${freezerDelta.join('、')}）` : '';
-                        showToast('全天记录已保存' + suffix, 'success');
+                        const datePrefix = recordForm.date === todayDateStr.value ? '今日' : `${recordForm.date.slice(5).replace('-', '/')} `;
+                        showToast(`${datePrefix}全天记录已保存${suffix}`, 'success');
                     });
                 };
 
