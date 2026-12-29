@@ -1,0 +1,38 @@
+:root {
+  --bg: #f4f5f7;
+  --card: #ffffff;
+  --ink: #1f2937;
+  --sub: #6b7280;
+  --mute: #9ca3af;
+  --line: #eceef1;
+
+  --p: #0d9488;
+  --p-ink: #0f766e;
+  --p-soft: #e6f4f2;
+
+  --ok: #059669;
+  --ok-ink: #047857;
+  --ok-soft: #e8f8f0;
+
+  --sky: #0369a1;
+  --sky-soft: #e3f2fc;
+
+  --warn: #b45309;
+  --warn-soft: #fdf3e1;
+
+  --danger: #e11d48;
+  --danger-soft: #fdecef;
+
+  --r: 16px;
+  --nav-h: 64px;
+  --safe-b: max(12px, env(safe-area-inset-bottom));
+  --safe-t: max(14px, env(safe-area-inset-top));
+  --max-w: 480px;
+}
+
+/* 四餐固定配色：早橙 / 午蓝 / 晚靛 / 果玫红 */
+.m-breakfast { --mc: #ea580c; --ms: #fff4ea; }
+.m-lunch     { --mc: #2563eb; --ms: #edf3ff; }
+.m-dinner    { --mc: #4f46e5; --ms: #efefff; }
+.m-fruit     { --mc: #e11d48; --ms: #fff0f2; }
+.mc { color: var(--mc); }
